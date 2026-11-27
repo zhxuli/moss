@@ -1,5 +1,19 @@
 const EMB = {alive: {}, tick: null, floated: {}};
 
+/* ★ 「界面」选项卡只有一个槽位，里面**只该显示当前这个包**的帧（契约 §4.2：
+   「一个包一帧；界面那边只显示当前这个」）。别的包照旧在跑 —— 它们的后端和帧
+   都留着（切走不关、切回来不用重载），只是 display:none。
+   以前停掉/关掉一个包时这里按 `Object.keys(EMB.alive)[0]` 兜底「还有别的在跑
+   就接着显示它」：而 EMB.alive 里常驻着好几个包（切走不关 / 自动运行），于是
+   关掉 A 的页面后，B/C 的页面就被塞进 A 的「界面」选项卡 —— 选项卡标题和
+   右上角按钮还全是 A 的。 */
+function embedShownPid(){
+  if (tab !== "embed" || !cur) return "";
+  const id = String(cur.id);
+  return EMB.alive[id] ? id : "";
+}
+function embedSync(){ embedShow(embedShownPid()); }
+
 function embedSupported(p){ return !!(p && p.ui && p.ui.embed); }
 
 async function embedUrl(p){
@@ -29,6 +43,7 @@ async function embedFrameFor(p){
   return f;
 }
 function embedShow(pid){
+  pid = (pid === null || pid === undefined) ? "" : String(pid);
   const wrap = document.querySelector("#embed-wrap");
   if (wrap) wrap.querySelectorAll("iframe").forEach(f => {
     f.style.display = (f.dataset.pid === pid) ? "block" : "none";
@@ -48,7 +63,7 @@ async function embedOpen(p, opts){
     if (!f){ await pywebview.api.embed_stop(p.id); return; }   
     embedTick(true);
   }
-  embedShow(p.id);
+  embedSync();                 // 只显示当前包的帧（见 embedShownPid）
   paintEmbedTab();
   if (!o.keepTab) setTab("embed");
 }
@@ -61,7 +76,7 @@ async function embedStop(pid, quiet){
   delete EMB.alive[pid];
   delete EMB.floated[pid];                      
   if (!Object.keys(EMB.alive).length) embedTick(false);
-  embedShow(Object.keys(EMB.alive)[0] || null);  
+  embedSync();                 // 停掉的正是当前这个 ⇒ 槽位空着，别拿别人的页面填
   paintEmbedTab(); paintActions(selObj()); EMBR.rev++;
   setTimeout(refreshAllStates, 400);            
 }
@@ -96,6 +111,7 @@ window.__mossEmbedGone = function(pid, code){
     delete EMB.alive[pid];
     delete EMB.floated[pid];
     if (!Object.keys(EMB.alive).length) embedTick(false);
+    embedSync();
     toast("这个包的界面已经结束（退出码 " + code + "）", code !== 0);
     paintEmbedTab(); paintActions(selObj()); EMBR.rev++;
   }
@@ -118,7 +134,7 @@ window.__mossFloatClosed = function(pid){
   if (rec && rec.frame) rec.frame.remove();
   delete EMB.alive[pid];
   if (!Object.keys(EMB.alive).length) embedTick(false);
-  embedShow(Object.keys(EMB.alive)[0] || null);
+  embedSync();                 // 关掉窗口的是当前这个 ⇒ 别把别的包的页面顶上来
   paintEmbedTab(); paintActions(selObj()); EMBR.rev++;
 
   toast("这个包已经停了");
@@ -128,6 +144,7 @@ window.__mossFloatFailed = async function(pid, msg){
   pid = String(pid);
   EMB.floated[pid] = false;
   delete EMB.alive[pid];
+  embedSync();
   paintEmbedTab();
   toast("✗ " + (msg || "窗口没打开，已经退回这一页"), true);
   const p = (DATA.packages || []).find(x => String(x.id) === pid);
@@ -214,6 +231,7 @@ async function embedFloatHere(){
   if (rec && rec.frame) rec.frame.remove();
   delete EMB.alive[p.id];
   if (!Object.keys(EMB.alive).length) embedTick(false);
+  embedSync();
   EMB.floated[p.id] = true;
   paintEmbedTab();
   const r = await pywebview.api.ui_float(p.id);
@@ -235,6 +253,7 @@ const MossEmbed = {
   computed: {
     p(){ this.R.rev; return embedSupported(cur) ? cur : null; },
     aliveN(){ this.R.rev; return Object.keys(EMB.alive).length; },
+    mine(){ this.R.rev; const p = this.p; return !!(p && embedRunning(p.id)); },
 
     floatedHere(){ this.R.rev; const p = this.p; return !!(p && EMB.floated[p.id]); },
   },
@@ -260,7 +279,7 @@ const MossEmbed = {
         <span v-html='ico("app-window", "i")'></span>
         <span>已经弹到窗口里了 —— 点这里收回（或点那个窗口的最小化）</span>
       </div>
-      <div id="embed-empty" class="empty" v-show="!aliveN && !floatedHere">
+      <div id="embed-empty" class="empty" v-show="!mine && !floatedHere">
         还没跑 —— 点右上角「运行」就在这一页里开起来</div>
     </div>`,
 };
