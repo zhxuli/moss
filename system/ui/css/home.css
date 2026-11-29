@@ -228,38 +228,51 @@
   #pane-home .hm-cal-cell.today[data-heat]{color:#fff}
 }
 
-/* 插件桌面 */
-#pane-home .hm-section{margin-bottom:40px}
-#pane-home .hm-section-head{display:flex;align-items:center;gap:8px;margin-bottom:16px;
-  font-size:16px;font-weight:600;color:var(--hm-text-main)}
+/* 插件桌面：瀑布流（照 zeen.xin/tools 那套 masonry 写法）
+   分组 = 一张卡；卡里每个插件只占一行（34px 图标 + 名字 + 命令）——
+   同一屏能放下的插件比以前「一格一张大卡」多一倍左右。 */
+#pane-home .hm-masonry{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+  gap:18px;grid-auto-rows:10px;align-content:start;
+}
+#pane-home .hm-cat{
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;
+  border:1px solid var(--hm-border);border-radius:14px;background:var(--hm-bg-panel);
+  box-shadow:var(--hm-shadow-sm);transition:border-color .2s,box-shadow .2s;
+}
+#pane-home .hm-cat:hover{border-color:var(--hm-primary);box-shadow:0 10px 22px -14px rgba(17,24,39,.35)}
+#pane-home .hm-cat-head{
+  display:flex;align-items:center;gap:8px;padding:10px 12px;flex:none;
+  border-bottom:1px solid var(--hm-border);
+  font-size:13.5px;font-weight:600;color:var(--hm-text-main);
+}
 #pane-home .hm-sec-ico{display:inline-flex;align-items:center;justify-content:center;
   color:var(--hm-text-muted);flex:none}
-#pane-home .hm-sec-ico svg{width:17px;height:17px}
-#pane-home .hm-sec-title{font-size:16px;font-weight:600;color:var(--hm-text-main)}
-#pane-home .hm-section-head>span:last-child{font-size:12px;color:var(--hm-text-muted);font-weight:400}
-#pane-home .hm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:16px}
-#pane-home .hm-app-card{
-  display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0;
-  padding:16px 12px;border:1px solid var(--hm-border);border-radius:12px;
-  background:var(--hm-bg-panel);box-shadow:var(--hm-shadow-sm);cursor:pointer;
-  transition:transform .2s,border-color .2s,box-shadow .2s;
+#pane-home .hm-sec-ico svg{width:16px;height:16px}
+#pane-home .hm-cat-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane-home .hm-cat-count{
+  flex:none;font-size:11px;font-weight:500;color:var(--hm-text-muted);
+  background:var(--hm-bg-sidebar);border-radius:20px;padding:1px 7px;
 }
-#pane-home .hm-app-card:hover{transform:translateY(-4px);border-color:var(--hm-primary);
-  box-shadow:0 10px 22px -12px rgba(17,24,39,.3)}
-#pane-home .hm-app-card:active{transform:translateY(-1px) scale(.99)}
-#pane-home .hm-app-icon-slot{display:flex;align-items:center;justify-content:center}
-#pane-home .hm-app-icon{
-  width:48px;height:48px;border-radius:12px;background:var(--hm-bg-sidebar);
-  display:flex;align-items:center;justify-content:center;overflow:hidden;
+#pane-home .hm-cat-body{display:flex;flex-direction:column;gap:2px;padding:6px;flex:none}
+#pane-home .hm-app-row{
+  display:flex;align-items:center;gap:10px;padding:6px 8px;min-width:0;flex:none;
+  border-radius:9px;cursor:pointer;transition:background .15s ease;
 }
-#pane-home .hm-app-icon svg,#pane-home .hm-app-icon img{width:27px;height:27px;object-fit:contain}
-#pane-home .hm-app-icon.ico-fb{font-size:20px;font-weight:600}
-#pane-home .hm-app-name{width:100%;text-align:center;font-size:13px;font-weight:600;
+#pane-home .hm-app-row:hover{background:var(--hm-bg-sidebar)}
+#pane-home .hm-row-ico{
+  width:34px;height:34px;flex:none;border-radius:9px;overflow:hidden;
+  background:var(--hm-bg-sidebar);display:flex;align-items:center;justify-content:center;
+}
+#pane-home .hm-row-ico svg,#pane-home .hm-row-ico img{width:20px;height:20px;object-fit:contain}
+#pane-home .hm-row-text{min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.25}
+#pane-home .hm-row-name{font-size:13px;font-weight:600;color:var(--hm-text-main);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#pane-home .hm-app-cmd{font-family:var(--hm-mono);font-size:11px;color:var(--hm-text-muted);
-  max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane-home .hm-row-cmd{font-family:var(--hm-mono);font-size:10.5px;color:var(--hm-text-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pane-home .hm-empty{padding:36px 20px;border:1px dashed var(--hm-border);border-radius:12px;
   text-align:center;color:var(--hm-text-muted);font-size:13px}
+@media (max-width:760px){#pane-home .hm-masonry{grid-template-columns:1fr}}
 
 @media (max-width:1050px){
   #pane-home .hm-dashboard{padding:32px 28px 16px}

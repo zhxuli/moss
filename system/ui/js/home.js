@@ -435,7 +435,29 @@ const MossHome = {
     pkgCmd(p){
       return PSYM + String((p && p.id) || "");
     },
+    /* 瀑布流：`grid-auto-rows` 是 10px 细条 + 18px 列间距，每张分组卡按自身高度
+       跨 N 条，列与列之间才会高低错落（照抄 zeen.xin/tools 那套 masonry 写法）。
+       高度只跟内容有关、跟 span 无关，所以直接量就行，不用先归零重排。 */
+    masonrySync(){
+      const box = this.$refs.masonry;
+      if (!box) return;
+      const ROW = 10, GAP = 18;
+      try{
+        box.querySelectorAll(".hm-cat").forEach(card => {
+          /* 量的是**内容**高度：卡片本身已经被 grid-auto-rows 压成一条（10px），
+             getBoundingClientRect 拿到的是被压扁后的高度，只有 scrollHeight 才是
+             它真正需要的高度（overflow:hidden 也会如实报告内容高度）。 */
+          const h = card.scrollHeight || card.getBoundingClientRect().height;
+          if (!h) return;
+          const span = Math.max(1, Math.ceil((h + GAP) / (ROW + GAP)));
+          const want = "span " + span;
+          if (card.style.gridRowEnd !== want) card.style.gridRowEnd = want;
+        });
+      }catch(e){}
+    },
   },
+  mounted(){ this.masonrySync(); },
+  updated(){ this.masonrySync(); },
   template: `
     <div class="hm-scroll">
       <div class="hm-dashboard">
@@ -571,30 +593,59 @@ const MossHome = {
         </div>
 
         <div v-if="!sections.length" class="hm-empty">还没有插件。用上面的输入框创建第一个。</div>
-        <section v-for="sec in sections" :key="sec.id" class="hm-section">
-          <div class="hm-section-head">
-            <span class="hm-sec-ico" v-html='ico(sec.icon,"i")'></span>
-            <span class="hm-sec-title">{{ sec.title }}</span>
-            <span>{{ sec.rows.length }} 个插件</span>
-          </div>
-          <div class="hm-grid">
-            <div v-for="p in sec.rows" :key="p.id" class="hm-app-card"
-                 :title="pkgTitle(p)" @click="openPkg(p)">
-              <span class="hm-app-icon-slot" v-html="iconHTML(p, 'hm-app-icon')"></span>
-              <div class="hm-app-name">{{ p.name }}</div>
-              <div class="hm-app-cmd">{{ pkgCmd(p) }}</div>
+        <div v-else class="hm-masonry" ref="masonry">
+          <section v-for="sec in sections" :key="sec.id" class="hm-cat">
+            <div class="hm-cat-head">
+              <span class="hm-sec-ico" v-html='ico(sec.icon,"i")'></span>
+              <span class="hm-cat-title">{{ sec.title }}</span>
+              <span class="hm-cat-count">{{ sec.rows.length }}</span>
             </div>
-          </div>
-        </section>
+            <div class="hm-cat-body">
+              <div v-for="p in sec.rows" :key="p.id" class="hm-app-row"
+                   :title="pkgTitle(p)" @click="openPkg(p)">
+                <span class="hm-row-ico" v-html="iconHTML(p, 'hm-row-icon')"></span>
+                <div class="hm-row-text">
+                  <div class="hm-row-name">{{ p.name }}</div>
+                  <div class="hm-row-cmd">{{ pkgCmd(p) }}</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>`,
 };
 
 mountVue(MossHome, "#pane-home");
 
-/* 点左上角 moss 标志回到概览；这也是选中插件时回到总览的入口。 */
+/* 点左上角 moss 标志回到概览；这也是选中插件时回到总览的入口。
+   反向也成立：**已经在概览**时再点一次同一块空白 ⇒ 原路切回刚才那一屏
+   （哪个包 / 哪条历史 + 当时停在哪个选项卡），来回切就像 Alt+Tab。 */
+let _homeFrom = null;          /* 进概览前那一屏：{pkg|hist, tab} */
+
 window.mossShowHome = function(){
   try{
+    /* —— 逆向：现在就在概览，而且记得来处 ⇒ 切回去 —— */
+    if (!cur && !curH && _homeFrom){
+      const back = _homeFrom;
+      _homeFrom = null;
+      if (back.hist && typeof selectHist === "function"){
+        selectHist(back.hist, true);
+      }else if (back.pkg && (DATA.packages || []).some(p => p.id === back.pkg)){
+        select(back.pkg, true);
+      }else{
+        return;                       /* 来处没了（包被删 / 改名）—— 就留在概览 */
+      }
+      if (typeof setTab === "function") setTab(back.tab || "detail");
+      return;
+    }
+
+    /* —— 正向：先记下来处，再回概览 —— */
+    const tabNow = (typeof tab === "string" && tab !== "home") ? tab : "detail";
+    if (cur) _homeFrom = {pkg: cur.id, tab: tabNow};
+    else if (curH) _homeFrom = {hist: curH, tab: tabNow};
+    else _homeFrom = null;            /* 什么都没选中：没有"来处"可回 */
+
     cur = null; curH = null;
     if (typeof setSide === "function") setSide("pkg");
     renderList(); renderHist(); renderDetail(); paintConsole();
