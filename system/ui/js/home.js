@@ -15,6 +15,8 @@ const HOME = Vue.reactive({
   err: "",
   stats: { today: 0, month: 0, total: 0, active_days: 0, days: {}, months: {} },
   created: { today: 0, month: 0, total: 0, active_days: 0, days: {}, months: {} },
+  recent: [],            /* 插件最近启动：从 user_data/state/_plugin_runs.jsonl 聚合 */
+  recentMode: "plugin",  /* plugin = 插件最近运行（默认）｜hist = 命令/路径历史 */
 });
 
 /* 概览里的插件分组直接复用左侧列表的 GROUPS，不再维护一份写死的分类表。
@@ -59,6 +61,26 @@ function homeSectionsOf(plugins){
   return out;
 }
 function hmPad(n){ return String(n).padStart(2, "0"); }
+
+/* 「刚刚 / N 分钟前 / 今天 09:30 / 昨天 21:05 / 11-27」——历史记录的时间戳
+   是 `2026-11-29T17:00` 这种字符串，直接 new Date 不一定认，先补成 T 分隔。 */
+function hmAgo(ts){
+  const s = String(ts || "").trim().replace(" ", "T");
+  if (!s) return "";
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return "";
+  const diff = Date.now() - d.getTime();
+  if (diff >= 0 && diff < 60000) return "刚刚";
+  if (diff >= 0 && diff < 3600000) return Math.max(1, Math.round(diff / 60000)) + " 分钟前";
+  const hm = hmPad(d.getHours()) + ":" + hmPad(d.getMinutes());
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const d0 = new Date(d); d0.setHours(0, 0, 0, 0);
+  const days = Math.round((t0 - d0) / 86400000);
+  if (days === 0) return "今天 " + hm;
+  if (days === 1) return "昨天 " + hm;
+  return (d.getMonth() + 1) + "-" + hmPad(d.getDate());
+}
+
 function hmDayKey(d){
   return d.getFullYear() + "-" + hmPad(d.getMonth() + 1) + "-" + hmPad(d.getDate());
 }
@@ -70,11 +92,16 @@ function hmHeatLevel(v){
   return 4;
 }
 async function homeRefresh(){
-  let runs = null, creates = null;
+  let runs = null, creates = null, recent = null;
   try{
     if (window.pywebview && pywebview.api && typeof pywebview.api.plugin_run_stats === "function")
       runs = await pywebview.api.plugin_run_stats();
   }catch(e){ runs = null; }
+  try{
+    if (window.pywebview && pywebview.api && typeof pywebview.api.plugin_recent_runs === "function")
+      recent = await pywebview.api.plugin_recent_runs(8);
+  }catch(e){ recent = null; }
+  if (recent && recent.ok && Array.isArray(recent.items)) HOME.recent = recent.items;
   try{
     if (window.pywebview && pywebview.api && typeof pywebview.api.plugin_create_stats === "function")
       creates = await pywebview.api.plugin_create_stats();
@@ -149,9 +176,9 @@ const MossHome = {
         const p = !isHist ? pkgs.find(x => x.id === key) : null;
         const it = isHist ? ((typeof HIST !== "undefined" ? HIST : []).find(x =>
           (typeof histKey === "function") && histKey(x) === key) || null) : null;
-        let icon = '<span class="hm-ri-icon">' + ico("terminal", "i") + '</span>';
-        if (p && typeof iconHTML === "function") icon = iconHTML(p, "hm-ri-icon");
-        else if (it && typeof histIconHTML === "function") icon = histIconHTML(it, "hm-ri-icon");
+        let icon = '<span class="hm-item-icon">' + ico("terminal", "i") + '</span>';
+        if (p && typeof iconHTML === "function") icon = iconHTML(p, "hm-item-icon");
+        else if (it && typeof histIconHTML === "function") icon = histIconHTML(it, "hm-item-icon");
         let startedAt = +run.startedAt || +run.t0 || 0;
         out.push({
           key: key, name: p ? p.name : (it ? it.name : (key.replace(/^hist:/, "").split(" ")[0] || key)),
@@ -175,14 +202,50 @@ const MossHome = {
         }catch(e){}
         out.push({
           key: id, name: p.name,
-          icon: (typeof iconHTML === "function") ? iconHTML(p, "hm-ri-icon")
-                : ('<span class="hm-ri-icon">' + ico("package", "i") + '</span>'),
+          icon: (typeof iconHTML === "function") ? iconHTML(p, "hm-item-icon")
+                : ('<span class="hm-item-icon">' + ico("package", "i") + '</span>'),
           startedAt: startedAt, isHist: false, packageId: id, canOpen: true, external: true,
         });
       });
       return out;
     },
     runningCount(){ return this.runningTasks.length; },
+
+    /* 「最近运行」默认看**插件**：后端 `_plugin_runs.jsonl` 里每次成功启动插件的
+       记录（{ts,pid}），这里按插件去重、只留最后一次，新的在前。
+       toggle 到「历史」才是左侧那份命令/路径历史（HIST）。
+       两条路径都只负责展示：点插件 = 选中它看详情；点历史 = 选中那条历史，不重跑。 */
+    recentPlugins(){
+      this.H.rev;
+      const list = Array.isArray(this.H.recent) ? this.H.recent : [];
+      const pkgs = this.pluginList;
+      return list.map(r => {
+        const id = String(r.pid || "");
+        const p = pkgs.find(x => x.id === id) || null;
+        let icon = '<span class="hm-item-icon">' + ico("package", "i") + '</span>';
+        try{ if (p && typeof iconHTML === "function") icon = iconHTML(p, "hm-item-icon"); }catch(e){}
+        return {
+          key: "p:" + id, pid: id, pkg: p,
+          name: p ? p.name : (id || "?"),
+          icon: icon, when: hmAgo(r.ts), raw: r,
+        };
+      });
+    },
+    recentHist(){
+      this.H.rev;
+      const hist = (typeof HIST !== "undefined" && Array.isArray(HIST)) ? HIST.slice() : [];
+      hist.sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
+      return hist.slice(0, 8).map(it => {
+        let icon = '<span class="hm-item-icon">' + ico("terminal", "i") + '</span>';
+        try{ if (typeof histIconHTML === "function") icon = histIconHTML(it, "hm-item-icon"); }catch(e){}
+        return {
+          key: (typeof histKey === "function") ? histKey(it) : String(it.target || ""),
+          name: it.name || it.target || "?",
+          icon: icon, when: hmAgo(it.ts), raw: it,
+        };
+      });
+    },
+    recentRows(){ return this.H.recentMode === "hist" ? this.recentHist : this.recentPlugins; },
 
     /* 唯一口径：后端记录的「插件启动」事件。 */
     dayCounts(){
@@ -429,6 +492,16 @@ const MossHome = {
         select(p.id);
       }catch(e){}
     },
+    /* 点「最近运行」里的一条：
+       插件 → 选中这个包看详情；历史 → 选中那条历史看详情。都不重跑。 */
+    openRecent(it){
+      try{
+        if (!it) return;
+        if (it.pkg && typeof select === "function"){ select(it.pkg.id); return; }
+        if (it.raw && typeof selectHist === "function") selectHist(it.raw, false);
+      }catch(e){}
+    },
+    setRecentMode(m){ this.H.recentMode = (m === "hist") ? "hist" : "plugin"; },
     pkgTitle(p){
       return (p.name || p.id) + " · " + PSYM + p.id;
     },
@@ -505,69 +578,55 @@ const MossHome = {
           </div>
         </section>
 
-        <div class="hm-runs-wrap" :class="{on: runningTasks.length}">
-          <div class="hm-runs-inner">
-            <div class="hm-task-board">
-              <div class="hm-tb-head">
-                <div class="hm-tb-title"><span class="hm-tb-dot"></span>正在运行</div>
-                <div class="hm-tb-count">{{ runningTasks.length }} 个插件正在运行</div>
-              </div>
-              <div class="hm-tb-list">
-                <div v-for="t in runningTasks" :key="t.key" class="hm-run-item"
-                     :title="t.canOpen ? '打开 ' + t.name : t.name" @click="openTask(t)">
-                  <span style="display:contents" v-html="t.icon"></span>
-                  <div class="hm-ri-info">
-                    <span class="hm-ri-name">{{ t.name }}</span>
-                    <span class="hm-ri-time">{{ elapsed(t) }}</span>
-                  </div>
-                  <button type="button" class="hm-ri-stop" title="停止这个插件"
-                          @click.stop="stopTask(t)"
-                          v-html='ico("x","i")'></button>
-                </div>
-              </div>
+        <div class="hm-tri">
+          <!-- ① 正在运行 -->
+          <section class="hm-panel">
+            <div class="hm-panel-head">
+              <div class="hm-panel-title"><span class="hm-dot"></span>正在运行</div>
+              <span class="hm-badge">{{ runningTasks.length }} 个在跑</span>
             </div>
-          </div>
-        </div>
+            <div class="hm-plugin-list">
+              <div v-for="t in runningTasks" :key="t.key" class="hm-plugin-item"
+                   :title="t.canOpen ? '打开 ' + t.name : t.name" @click="openTask(t)">
+                <span style="display:contents" v-html="t.icon"></span>
+                <span class="hm-plugin-name">{{ t.name }}</span>
+                <span class="hm-plugin-time">{{ elapsed(t) }}</span>
+                <button type="button" class="hm-plugin-stop" title="停止这个插件"
+                        @click.stop="stopTask(t)" v-html='ico("x","i")'></button>
+              </div>
+              <div v-if="!runningTasks.length" class="hm-tri-empty">没有在跑的插件</div>
+            </div>
+          </section>
 
-        <div class="hm-overview">
-          <div class="hm-overview-left">
-            <div class="hm-stat-card">
-              <div class="hm-stat-label">
-                <span style="display:contents" v-html='ico("package","i")'></span>
-                <span>插件总数</span>
+          <!-- ② 最近运行（默认看插件；可切到历史） -->
+          <section class="hm-panel">
+            <div class="hm-panel-head">
+              <div class="hm-panel-title"><span class="hm-dot"></span>最近运行</div>
+              <div class="hm-seg">
+                <button type="button" :class="{on: H.recentMode !== 'hist'}"
+                        @click="setRecentMode('plugin')">插件</button>
+                <button type="button" :class="{on: H.recentMode === 'hist'}"
+                        @click="setRecentMode('hist')">历史</button>
               </div>
-              <div class="hm-stat-num">{{ pluginTotal }}</div>
-              <div class="hm-stat-meta">本月新建 {{ createdMonth }} 个</div>
+              <span class="hm-badge">共 {{ pluginTotal }} 个插件</span>
             </div>
-            <div class="hm-stat-card">
-              <div class="hm-stat-label">
-                <span style="display:contents" v-html='ico("activity","i")'></span>
-                <span>今日启动</span>
+            <div class="hm-recent-list">
+              <div v-for="it in recentRows" :key="it.key" class="hm-recent-item"
+                   :title="it.name" @click="openRecent(it)">
+                <span style="display:contents" v-html="it.icon"></span>
+                <span class="hm-recent-name">{{ it.name }}</span>
+                <span class="hm-recent-time">{{ it.when }}</span>
               </div>
-              <div class="hm-stat-num">{{ todayCount }}</div>
-              <div class="hm-stat-meta">{{ todayMeta }}</div>
-            </div>
-            <div class="hm-stat-card">
-              <div class="hm-stat-label">
-                <span style="display:contents" v-html='ico("play-circle","i")'></span>
-                <span>本月启动</span>
+              <div v-if="!recentRows.length" class="hm-tri-empty">
+                {{ H.recentMode === 'hist' ? '还没有命令行历史' : '还没有启动过插件' }}
               </div>
-              <div class="hm-stat-num">{{ monthCount }}</div>
-              <div class="hm-stat-meta">次插件启动 · 活跃 {{ monthActiveDays }} 天</div>
             </div>
-            <div class="hm-stat-card">
-              <div class="hm-stat-label">
-                <span style="display:contents" v-html='ico("loader-circle","i")'></span>
-                <span>正在运行</span>
-              </div>
-              <div class="hm-stat-num">{{ runningCount }}</div>
-              <div class="hm-stat-meta">{{ runningCount ? "个插件正在运行" : "当前没有运行中的插件" }}</div>
-            </div>
-          </div>
+          </section>
 
-          <div class="hm-calendar" @wheel.prevent="shiftMonth($event.deltaY > 0 ? 1 : -1)">
-            <div class="hm-cal-head">
-              <div class="hm-cal-month">{{ calendar.label }}</div>
+          <!-- ③ 日历（本月数据在页脚，所以上面那四张统计卡删掉了） -->
+          <section class="hm-panel" @wheel.prevent="shiftMonth($event.deltaY > 0 ? 1 : -1)">
+            <div class="hm-panel-head">
+              <div class="hm-panel-title">{{ calendar.label }}</div>
               <div class="hm-cal-nav">
                 <button type="button" class="hm-cal-arrow" title="上个月"
                         @click="shiftMonth(-1)" v-html='ico("chevron-right","i")'
@@ -589,7 +648,7 @@ const MossHome = {
               </div>
             </div>
             <div class="hm-cal-foot">本月活跃 <b>{{ calendar.activeDays }}</b> 天 · 启动 <b>{{ calendar.monthTotal }}</b> 次 · 新建 <b>{{ createdMonth }}</b> 个</div>
-          </div>
+          </section>
         </div>
 
         <div v-if="!sections.length" class="hm-empty">还没有插件。用上面的输入框创建第一个。</div>

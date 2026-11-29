@@ -52,8 +52,10 @@
   }
 }
 
-/* 顶部标题 / 创建区 */
-#pane-home .hm-hero{max-width:800px;width:100%;margin:0 auto 40px;text-align:center}
+/* 顶部标题 / 创建区
+   宽度跟下面几块保持一致（以前这里卡了 max-width:800px，导致「生成插件」那块
+   比瀑布流、数据概览窄一截，左右边线对不上）。 */
+#pane-home .hm-hero{width:100%;margin:0 0 40px;text-align:center}
 #pane-home .hm-hero-title{font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:0 0 8px}
 #pane-home .hm-hero-sub{font-size:14px;color:var(--hm-text-muted);margin:0 0 24px}
 #pane-home .hm-create{
@@ -107,76 +109,79 @@
 #pane-home .hm-create-btn:hover{background:#292f3a;transform:translateY(-1px)}
 #pane-home .hm-create-btn:active{transform:translateY(0) scale(.98)}
 
-/* 运行面板：有任务时才展开 */
-#pane-home .hm-runs-wrap{
-  display:grid;grid-template-rows:0fr;opacity:0;margin-bottom:0;
-  transition:grid-template-rows .3s ease,opacity .25s ease,margin-bottom .3s ease;
+/* 三栏：正在运行 / 最近运行 / 日历 —— 等宽、等高（flex 三份 + stretch）。
+   上面那四张统计卡删掉了：日历页脚本来就有「本月活跃 / 启动 / 新建」。 */
+#pane-home .hm-tri{display:flex;gap:20px;align-items:stretch;margin-bottom:32px}
+#pane-home .hm-panel{
+  flex:1;min-width:0;display:flex;flex-direction:column;
+  background:var(--hm-bg-panel);border:1px solid var(--hm-border);border-radius:var(--hm-radius-lg);
+  padding:16px 16px 14px;box-shadow:var(--hm-shadow-sm);
 }
-#pane-home .hm-runs-wrap.on{grid-template-rows:1fr;opacity:1;margin-bottom:32px}
-#pane-home .hm-runs-inner{overflow:hidden}
-#pane-home .hm-task-board{
-  background:var(--hm-bg-panel);border:1px solid var(--hm-border);border-radius:16px;
-  padding:20px 24px 22px;box-shadow:var(--hm-shadow-sm);
-  display:flex;flex-direction:column;gap:16px;
+#pane-home .hm-panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;
+  margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--hm-border);
 }
-#pane-home .hm-tb-head{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
-#pane-home .hm-tb-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700}
-#pane-home .hm-tb-dot{width:8px;height:8px;border-radius:50%;background:var(--hm-primary);
-  animation:hmPulse 1.5s infinite}
-@keyframes hmPulse{0%,100%{opacity:1}50%{opacity:.45}}
-#pane-home .hm-tb-count{font-size:12px;color:var(--hm-text-muted)}
-#pane-home .hm-tb-list{width:100%;display:flex;flex-wrap:wrap;gap:12px;align-items:center;min-width:0}
-#pane-home .hm-run-item{
-  display:flex;align-items:center;gap:12px;width:calc(33.333% - 8px);min-width:220px;
-  padding:10px 14px;border:1px solid var(--hm-border);border-radius:10px;
-  background:var(--hm-bg-sidebar);cursor:pointer;transition:border-color .16s ease,transform .16s ease;
-}
-#pane-home .hm-run-item:hover{border-color:var(--hm-primary);transform:translateY(-1px)}
-#pane-home .hm-ri-icon{width:32px;height:32px;flex:none;border-radius:8px;background:var(--hm-bg-panel);
-  display:flex;align-items:center;justify-content:center;box-shadow:var(--hm-shadow-sm);overflow:hidden}
-#pane-home .hm-ri-icon svg,#pane-home .hm-ri-icon img{width:20px;height:20px;object-fit:contain}
-#pane-home .hm-ri-info{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
-#pane-home .hm-ri-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#pane-home .hm-ri-time{font-family:var(--hm-mono);font-size:14px;font-weight:600;color:var(--hm-primary);
-  font-variant-numeric:tabular-nums}
-#pane-home .hm-ri-stop{
-  width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--hm-text-muted);
-  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;
-}
-#pane-home .hm-ri-stop svg{width:14px;height:14px}
-#pane-home .hm-ri-stop:hover{background:rgba(239,68,68,.1);color:var(--hm-danger)}
+#pane-home .hm-panel-title{display:flex;align-items:center;gap:8px;min-width:0;
+  font-size:14px;font-weight:600;color:var(--hm-text-main)}
+#pane-home .hm-dot{width:8px;height:8px;border-radius:50%;background:var(--hm-primary);flex:none}
+#pane-home .hm-badge{flex:none;font-size:11.5px;color:var(--hm-text-muted);
+  background:var(--hm-bg-sidebar);border-radius:12px;padding:2px 8px}
+/* 「插件 / 历史」切换 */
+#pane-home .hm-seg{display:flex;flex:none;gap:2px;background:var(--hm-bg-hover);
+  border-radius:7px;padding:2px}
+#pane-home .hm-seg button{border:0;border-radius:5px;background:transparent;cursor:pointer;
+  color:var(--hm-text-muted);font-family:inherit;font-size:11.5px;font-weight:500;line-height:1.2;
+  padding:4px 8px;transition:background .15s ease,color .15s ease}
+#pane-home .hm-seg button:hover{color:var(--hm-text-main)}
+#pane-home .hm-seg button.on{background:var(--hm-bg-panel);color:var(--hm-text-main);
+  box-shadow:var(--hm-shadow-sm)}
+#pane-home .hm-tri-empty{padding:16px 2px;font-size:12.5px;color:var(--hm-text-muted)}
 
-/* 数据概览 + 日历 */
-#pane-home .hm-overview{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;
-  align-items:stretch;margin-bottom:40px}
-#pane-home .hm-overview-left{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
-  gap:16px;min-height:318px}
-#pane-home .hm-stat-card{
-  background:var(--hm-bg-panel);border:1px solid var(--hm-border);border-radius:12px;
-  padding:18px 20px;box-shadow:var(--hm-shadow-sm);display:flex;flex-direction:column;
-  justify-content:center;gap:4px;min-width:0;
+/* ①② 两个列表共用的图标 / 名字 */
+#pane-home .hm-item-icon{
+  width:22px;height:22px;flex:none;border-radius:5px;overflow:hidden;
+  background:var(--hm-bg-panel);box-shadow:var(--hm-shadow-sm);
+  display:flex;align-items:center;justify-content:center;
 }
-#pane-home .hm-stat-label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;
-  color:var(--hm-text-secondary)}
-#pane-home .hm-stat-label svg{width:15px;height:15px;color:var(--hm-text-muted)}
-#pane-home .hm-stat-num{font-size:30px;font-weight:700;line-height:1.15;letter-spacing:-.03em;
-  font-variant-numeric:tabular-nums}
-#pane-home .hm-stat-meta{font-size:12px;color:var(--hm-text-muted)}
-#pane-home .hm-stat-meta.up{color:var(--hm-success);font-weight:500}
-#pane-home .hm-env-lines{display:flex;flex-direction:column;gap:5px;margin-top:6px;
-  font-family:var(--hm-mono);font-size:12px;color:var(--hm-text-secondary);line-height:1.5}
-#pane-home .hm-env-lines>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#pane-home .hm-env-lines b{font-weight:600;color:var(--hm-text-main);font-variant-numeric:tabular-nums}
+#pane-home .hm-item-icon svg,#pane-home .hm-item-icon img{width:14px;height:14px;object-fit:contain}
 
-#pane-home .hm-calendar{
-  width:300px;display:flex;flex-direction:column;background:var(--hm-bg-panel);
-  border:1px solid var(--hm-border);border-radius:12px;padding:14px 14px 10px;
-  box-shadow:var(--hm-shadow-sm);user-select:none;
+/* ① 正在运行 */
+#pane-home .hm-plugin-list{display:flex;flex-direction:column;gap:8px;min-height:0}
+#pane-home .hm-plugin-item{
+  display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;
+  padding:8px 10px;border:1px solid var(--hm-border);border-radius:var(--hm-radius-md);
+  background:var(--hm-bg-sidebar);transition:border-color .15s ease;
 }
-#pane-home .hm-cal-head{display:flex;align-items:center;justify-content:space-between;
-  gap:8px;margin-bottom:10px;padding:0 1px}
-#pane-home .hm-cal-month{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;
-  letter-spacing:.2px}
+#pane-home .hm-plugin-item:hover{border-color:var(--hm-primary)}
+#pane-home .hm-plugin-name{flex:1;min-width:0;font-size:12.5px;font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane-home .hm-plugin-time{flex:none;font-family:var(--hm-mono);font-size:11.5px;font-weight:600;
+  color:var(--hm-primary);font-variant-numeric:tabular-nums}
+#pane-home .hm-plugin-stop{
+  flex:none;width:20px;height:20px;border:0;border-radius:5px;background:transparent;
+  color:var(--hm-text-muted);display:inline-flex;align-items:center;justify-content:center;
+  cursor:pointer;opacity:0;transition:opacity .15s ease,background .15s ease,color .15s ease;
+}
+#pane-home .hm-plugin-item:hover .hm-plugin-stop{opacity:1}
+#pane-home .hm-plugin-stop svg{width:12px;height:12px}
+#pane-home .hm-plugin-stop:hover{background:rgba(239,68,68,.1);color:var(--hm-danger)}
+
+/* ② 最近运行 */
+#pane-home .hm-recent-list{display:flex;flex-direction:column;gap:1px;min-height:0;flex:1}
+#pane-home .hm-recent-item{
+  display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;
+  padding:8px;border-radius:var(--hm-radius-md);transition:background .15s ease;
+}
+#pane-home .hm-recent-item:hover{background:var(--hm-bg-sidebar)}
+#pane-home .hm-recent-name{flex:1;min-width:0;font-size:12.5px;font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane-home .hm-recent-time{flex:none;font-size:11.5px;color:var(--hm-text-muted);white-space:nowrap}
+
+/* ③ 日历：面板里让格子把剩下的高度吃掉，三栏才等高 */
+#pane-home .hm-panel .hm-cal-grid{flex:1;grid-auto-rows:1fr}
+#pane-home .hm-panel .hm-cal-cell{height:auto;min-height:28px}
+
+/* 日历（内容） */
 #pane-home .hm-cal-nav{display:flex;gap:2px}
 #pane-home .hm-cal-arrow{width:22px;height:22px;border:0;border-radius:6px;background:transparent;
   color:var(--hm-text-muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
@@ -276,19 +281,16 @@
 
 @media (max-width:1050px){
   #pane-home .hm-dashboard{padding:32px 28px 16px}
-  #pane-home .hm-run-item{width:calc(50% - 6px)}
 }
 @media (max-width:960px){
-  #pane-home .hm-overview{grid-template-columns:1fr}
-  #pane-home .hm-overview-left{grid-template-rows:auto auto;min-height:auto}
-  #pane-home .hm-calendar{width:100%}
+  /* 三栏在窄窗口改成一列：等宽等高只在够宽时才有意义 */
+  #pane-home .hm-tri{flex-direction:column;gap:14px}
+  #pane-home .hm-panel{width:100%}
+  #pane-home .hm-panel .hm-cal-cell{min-height:34px}
 }
 @media (max-width:720px){
   #pane-home .hm-dashboard{padding:26px 18px 12px}
   #pane-home .hm-hero-title{font-size:24px}
-  #pane-home .hm-task-board{gap:14px}
-  #pane-home .hm-tb-head{flex-wrap:wrap;gap:6px 10px}
-  #pane-home .hm-run-item{width:100%;min-width:0}
   #pane-home .hm-create-bar{align-items:stretch;flex-direction:column}
   #pane-home .hm-create-btn{justify-content:center}
 }

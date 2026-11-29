@@ -2125,6 +2125,39 @@ class Api:
             "months": months,
         }
 
+    def plugin_recent_runs(self, limit=8):
+        """概览「最近运行」：读 user_data/state/_plugin_runs.jsonl（每次成功启动插件
+        追加一行 {ts,pid}），按插件去重、只留每个插件最后一次启动，新的在前。"""
+        rows = []
+        try:
+            if _PLUGIN_RUNS_FILE.is_file():
+                with open(_PLUGIN_RUNS_FILE, "r", encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            continue
+                        pid = str(row.get("pid") or "").strip()
+                        ts = str(row.get("ts") or "").strip()
+                        if not pid or len(ts) < 16:
+                            continue
+                        rows.append((ts, pid))
+        except OSError:
+            pass
+        rows.sort(reverse=True)
+        out, seen = [], set()
+        for ts, pid in rows:
+            if pid in seen:
+                continue
+            seen.add(pid)
+            out.append({"pid": pid, "ts": ts})
+            if len(out) >= max(1, int(limit or 8)):
+                break
+        return {"ok": True, "items": out, "total": len(rows)}
+
     def plugin_create_stats(self):
         """插件新建统计：新记录精确落盘；旧插件用目录创建时间回填。"""
         days = {}
