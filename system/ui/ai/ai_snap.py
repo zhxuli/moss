@@ -58,12 +58,42 @@ def _resolve(rel):
 
 MAX_FILES = 20000
 
-def _count_files(d, cap=MAX_FILES):
+def _count_files(d, cap=MAX_FILES, store=None):
+    """数文件，但**只数会真进快照的那些**。
+
+    以前这里是裸 os.walk：`packages/`（vendored 依赖，两万多个文件）也算进去，
+    于是一个插件只要把依赖装在包目录里，就永远超过 MAX_FILES —— 快照被一句
+    「文件太多」挡掉，AI 动手前就存不下来。过滤规则跟 create() 用的是同一套
+    （DEFAULT_EXCLUDES + snapshot.ignore + 分组 ignore），这里数到的就是包里
+    真正会被备份的文件。
+    """
     n = 0
-    for _cur, _dirs, names in os.walk(str(d)):
-        n += len(names)
-        if n > cap:
-            return n
+    base = Path(str(d))
+    for cur, dirs, names in os.walk(str(base)):
+        try:
+            rel_base = os.path.relpath(str(cur), str(base)).replace("\\", "/")
+        except ValueError:
+            rel_base = ""
+        if rel_base == ".":
+            rel_base = ""
+        if store is not None:
+            keep = []
+            for dd in dirs:
+                if store._skip_dir_name(dd, is_dir=True):
+                    continue
+                if store._skip_rel((rel_base + "/" + dd) if rel_base else dd):
+                    continue
+                keep.append(dd)
+            dirs[:] = keep
+        for nm in names:
+            if store is not None:
+                if store._skip_dir_name(nm):
+                    continue
+                if store._skip_rel((rel_base + "/" + nm) if rel_base else nm):
+                    continue
+            n += 1
+            if n > cap:
+                return n
     return n
 
 def too_broad(d):
@@ -155,6 +185,7 @@ def snapshot_before(task, workdir, touched=None):
                 will_exist.append(d)
         if wd.is_dir():
             cands.append(wd)
+        st = _store()
         srcs, why_not = [], []
         seen = set()
         for d in cands:
@@ -169,9 +200,11 @@ def snapshot_before(task, workdir, touched=None):
             if bad:
                 why_not.append(str(d) + "：" + bad)
                 continue
-            n = _count_files(d)
+            n = _count_files(d, store=st)
             if n > MAX_FILES:
-                why_not.append("%s：文件太多（>%d 个）" % (d, MAX_FILES))
+                why_not.append("%s：要备份的文件太多（>%d 个，已按 snapshot.ignore 过滤）"
+                               "—— 把大目录（依赖 / 模型 / 缓存）写进 user_data/config/snapshot.ignore"
+                               % (d, MAX_FILES))
                 continue
             srcs.append(str(Path(d).resolve()))
         if not srcs:
@@ -182,7 +215,6 @@ def snapshot_before(task, workdir, touched=None):
                 return {"ok": False, "msg": "这个目录还不存在（新建包）—— 不用存动手前的快照"}
             return {"ok": False,
                     "msg": ("没有可以存的地方" + ("（" + "；".join(why_not) + "）" if why_not else ""))}
-        st = _store()
         man = st.create(srcs, title=title_for(task), note=note_for(task),
                         by="ai", by_task=str(task or "").strip())
         return {"ok": True, "id": man.get("id"), "group": man.get("group"),
