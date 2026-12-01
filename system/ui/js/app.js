@@ -401,7 +401,7 @@ $("#btn-aside-mini").onclick = () => setAsideMini(!asideMiniOn());
 
     a.addEventListener("pointerup", () => { if (asideMiniOn()) rememberAsideW(); });
   }
-  /* 拖分隔条改完宽度也记下来（原来只在 mini 模式下才记，普通模式拉完重启就丢） */
+  /* 拖分隔条改完宽度也记下来（普通模式下重启后宽度还在） */
   const g = $("#grip-aside");
   if (g) g.addEventListener("pointerup", () => { if (!asideMiniOn()) rememberAsideW(); });
 }

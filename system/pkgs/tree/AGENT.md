@@ -20,9 +20,5 @@ moss :tree -venv,dist       # 额外忽略 venv、dist（逗号分隔）
 一个 `rest: true` 的参数 `args`：宿主把包名后面的词**全部**原样交给它，由包自己解析
 （数字 = 深度；`-a`/`--all` = 显示隐藏；`-xxx,yyy` = 追加忽略名；其它 = 目标子目录）。
 
-带空格的路径要用引号：`moss :tree "my docs"`（宿主不负责拆词，见文档 `CL-10`）。
+带空格的路径要用引号：`moss :tree "my docs"`（宿主不负责拆词）。
 
-## 来历
-
-原样搬自 `QuickTools\bin\cli\tree\main.py`（旧宿主 `pa :tree`），
-画树与过滤逻辑一字未改，只把参数来源改成读 `MOSS_PKG_PARAMS` / `MOSS_ARGS`。

@@ -48,31 +48,31 @@ ui/            界面（index.html + app.js + style.css + moss-embed.js 垫片�
 8. `delete_export()` —— 删导出的 requirements。三道保护：只要 `.txt/.in`、不许删
    包目录和运行时里的文件、空路径直接拒。
 9. **性能：别为了拿本地数据去起 pip 子进程。** 这套界面是 Operate 型，
-   首屏越快越好。实测（这台机器）：
+   首屏越快越好。各路径的耗时量级：
    ```
-   pip list --format=json      532 ms   ← 每次都要启动一个 Python + import pip
-   importlib.metadata          120 ms
-   扫 site-packages 的 *.dist-info  0.3 ms   ← 现在用的
-   pip --version               389 ms   ← 改成 importlib.metadata.version("pip")，0.7ms
-   起子进程问 Python 版本       36 ms    ← 改成直接读 sys.version，0ms
+   pip list --format=json              532 ms   每次都启动一个 Python + import pip
+   importlib.metadata                  120 ms
+   扫 site-packages 的 *.dist-info      0.3 ms   ← 采用
+   importlib.metadata.version("pip")    0.7 ms   （`pip --version` 是 389 ms）
+   读 sys.version                         0 ms   （起子进程问是 36 ms）
    ```
    `installed()` 直接扫目录名（`名字-版本.dist-info` 本身就是索引），
-   并用 `site-packages` 的 mtime+条目数当缓存指纹 —— 装了包指纹就变，不会读到旧数据。
-   `env()` 一次带回「环境 + 已装列表」，前端启动只发一个请求（实测 116ms 出 88 行）。
-   **改这里之前先量一遍**，别把 1ms 的东西换成 500ms 的。
+   并用 `site-packages` 的 mtime+条目数当缓存指纹 —— 装了包指纹就变，不会读到过期数据。
+   `env()` 一次带回「环境 + 已装列表」，前端启动只发一个请求（116 ms 出 88 行）。
+   **动这里之前先量一遍**，别把 1 ms 的东西做成 500 ms。
 10. 只用标准库。这套代码自己就跑在它管的那个解释器里，不能假定有 requests。
 
 ## 为什么没有关键词搜索
 
-试过的三条路都不可用：
+三条路都走不通：
 
-| 路子 | 实测结果 |
+| 路子 | 结果 |
 |---|---|
 | `pip search` / XML-RPC `search()` | `Fault -32500: PyPI no longer supports 'pip search'` |
 | `pypi.org/search/?q=` 网页 | 200 但是 3036 字节空壳，`package-snippet` 为 0（JS 渲染） |
-| 全量包名表（`/simple/` PEP 691 JSON） | 能用，但要下 14MB 存本地 —— 为搜个包不值，已删 |
+| 全量包名表（`/simple/` PEP 691 JSON） | 能用，但要下 14MB 存本地 —— 为搜个包不值 |
 
-所以：知道名字就精确查，不知道就开官方网页。**别再改回建本地索引。**
+所以：知道名字就精确查，不知道就开官方网页。**不要建本地索引。**
 
 ## 校验过的方式
 

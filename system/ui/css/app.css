@@ -231,7 +231,7 @@ main.mini #list::-webkit-scrollbar,main.mini #hist::-webkit-scrollbar{width:0;he
   text-overflow:ellipsis}
 .sub{color:var(--dim);font-family:var(--mono);font-size:11.5px}
 
-/* 图标本身就是拖拽把手（原来左边那个六点把手白占 16px，去掉了） */
+/* 图标本身就是拖拽把手，不再另设六点把手（省 16px） */
 .item .ico{cursor:grab}
 .item .ico:active{cursor:grabbing}
 

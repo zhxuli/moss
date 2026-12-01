@@ -402,7 +402,7 @@ def main():
             print("     手动双击 %s 即可。" % exe)
 
     print()
-    print("擦掉盘上可能还躺着的旧产物（上一版热改名的 `moss.exe.old-*`、`V-380~V-383` 的 %s）："
+    print("擦掉盘上可能还躺着的旧产物（`moss.exe.old-*`、临时 %s 之类）："
           % LEGACY_ALT)
     sweep_old_exes()
     print()

@@ -8,7 +8,7 @@
 不是 `moss\venv`，是自带运行时：
 
 ```
-D:\python\two\moss\system\runtimes\python\3.12\python.exe
+<moss 所在目录>\system\runtimes\python\3.12\python.exe
 第三方库装在   ...\3.12\Lib\site-packages
 ```
 

@@ -312,7 +312,7 @@ def git_identity_global():
 
     ★ 别用 git_identity('')：不带 --global 的 `git config --get` 会先看当前目录所在仓库的
     本地配置。改动署名的进程如果恰好跑在某个仓库里（moss 自己的目录就是），读到的就是那个
-    仓库的值，全局改动看起来像没生效（真机上就这么误判过）。"""
+    仓库的值，全局改动看起来像没生效。"""
     nm = run([GIT, 'config', '--global', '--get', 'user.name'], timeout=10)
     em = run([GIT, 'config', '--global', '--get', 'user.email'], timeout=10)
     return {'name': (nm['out'] or '').strip() if nm['ok'] else '',
@@ -1358,7 +1358,7 @@ def ignored_rel_set(root):
 
     以前「磁盘上全部」只按硬编码目录名跳过，压根没看 .gitignore ——
     于是 user_data/（项目 .gitignore 第 9 行就写着）连同里面的第三方库、
-    vendor.js 全被当代码数进去了（真机上数出 140 万行 Python，全是垃圾）。
+    vendor.js 全被当代码数进去了（数出 140 万行 Python，全是垃圾）。
     这里用 `git ls-files -o -i --exclude-standard --directory` 拿忽略清单，
     路径一律按 posix 斜杠。
     """
@@ -2507,7 +2507,7 @@ class Core:
         ★ 这里绝对不能再跑 `gh auth login --help` 去问：
         它和真正的 `gh auth login` 同时起，两个 gh 抢同一把配置锁，
         结果就是第一次点登录一个字都不输出、12 秒后失败、点第二次才好
-        （真机上"第一次总没反应"就是这么来的）。
+        （"第一次总没反应"就是这么来的）。
         这两个参数 gh 2.28 起就有，直接按新版传；老版本会报 unknown flag，
         由调用方退一步去掉重试。"""
         return (True, True)
@@ -2561,7 +2561,7 @@ class Core:
 
         # 不开任何窗口：gh 在这里当后台进程跑，它吐出来的东西我们读出来交给界面。
         # stdin 必须给空（DEVNULL）：留一个开着的管道，gh 会一直等着读输入，
-        # 结果就是"没有任何输出、等到超时"（真机上就是这么空的）。
+        # 结果就是"没有任何输出、等到超时"。
         try:
             proc = subprocess.Popen([gh, 'auth', 'login'] + flags,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -2576,7 +2576,7 @@ class Core:
         # 稍微等一下（1.5 秒）：网络正常时这会儿码已经出来了，界面能一次就画全。
         # ★ 等不到也不算失败 —— 向 GitHub 要 device code 是个网络请求，
         #   慢的时候十几秒都正常。界面会一直轮询 gh_login_state，走慢点就好，
-        #   以前在这儿卡 12 秒然后报"失败"，用户点了像没反应、非得点第二次（真机就这么来的）。
+        #   不要在这儿干等 12 秒再报"失败"：那样用户点了像没反应，会去点第二次。
         for _ in range(15):
             if self._login.get('code') or self._login.get('state') in ('ok', 'error'):
                 break

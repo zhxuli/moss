@@ -22,8 +22,6 @@
   "entry": {
     "file": "main.py"
   },
-  "_uiWhy": "跟 exec 一个路子（V-222）：ui.embed 一份页面两种跑法 —— 内嵌时宿主用 MOSS_UI_EMBED=1 把它起成后端进程（embed.py，stdio 上的 JSON 行），独立窗口时 pywebview。界面跟后端说话全走 ui/moss-embed.js 垫片。",
-  "_whatWhy": "技能本体分两层：用户层在 user_data/state/skill/<id>/，预制层在 system/pkgs/skill/builtin/<id>/；每个技能是一个目录（pkg.json + 入口 + icon.svg）。规矩住在 system/ai/skill_lib.py，宿主 AI 工作台和管理器共用同一份。",
   "ui": {
     "embed": "ui/index.html",
     "title": {

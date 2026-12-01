@@ -530,7 +530,7 @@ svg { display: block; }
 .cloud-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 
 /* 忙提示：只是顶上一颗小胶囊，**不压暗屏幕、也不挡点击**。
-   以前它是全屏遮罩，git 在大目录里跑十几秒，看着就跟卡死了一样。 */
+   不做全屏遮罩：git 在大目录里跑十几秒，遮住界面就像卡死。 */
 .busy {
   position: fixed; left: 0; right: 0; top: 0; z-index: 40; display: none;
   align-items: flex-start; justify-content: center; padding-top: 12px;

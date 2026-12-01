@@ -37,7 +37,7 @@
   "capabilities": {
     "net": [
       "主动长连 wss://zeen.xin 或 ws://localhost:8633",
-      "转发到本机 http://127.0.0.1:3080（DSH）"
+      "转发到 http://127.0.0.1:3080（DSH）"
     ],
     "listen": [
       "127.0.0.1:8788（本地设置向导）"

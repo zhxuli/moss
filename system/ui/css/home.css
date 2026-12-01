@@ -235,7 +235,7 @@
 
 /* 插件桌面：瀑布流（照 zeen.xin/tools 那套 masonry 写法）
    分组 = 一张卡；卡里每个插件只占一行（34px 图标 + 名字 + 命令）——
-   同一屏能放下的插件比以前「一格一张大卡」多一倍左右。 */
+   同一屏能放下的插件比「一格一张大卡」多一倍左右。 */
 #pane-home .hm-masonry{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
   gap:18px;grid-auto-rows:10px;align-content:start;

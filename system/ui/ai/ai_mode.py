@@ -419,7 +419,7 @@ def protected(path):
     if _inside(p, E.user_data() / "backups"):
         return ("[拒绝] `user_data/backups/**` 是**版本快照仓** —— 那是你（和 AI）的退路，"
                 "不许由 AI 来写 / 删。要清快照只能用户自己在界面「版本快照」那一页清"
-                "（`V-382`：AI 这边连删快照的工具都没有了）。")
+                "（AI 这边没有删快照的工具）。")
     return None
 
 def readable_builtin(path):

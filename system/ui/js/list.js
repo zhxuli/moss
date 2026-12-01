@@ -796,7 +796,7 @@ function renderDetailHTML(){
   const docReadme = (p.docs && p.docs.readme) || null;
 
   // 底部操作区：**一行**工具栏（图标 + 名字 + 控件），卸载靠最右。
-  // 原来每个动作占一整行（40px 圆图标 + 两行说明），四个动作就吃掉 280px；
+  // 每个动作各占一整行（40px 圆图标 + 两行说明）时，四个动作要吃 280px；
   // 说明改成 hover 才浮出来，自动运行的工作路径 / 启动参数开着时才占一行。
   html += '<div class="dp-card dp-acts-card">' +
       '<div class="dp-bar">' +

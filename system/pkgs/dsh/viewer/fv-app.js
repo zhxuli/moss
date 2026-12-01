@@ -129,7 +129,7 @@
       var loadErrorHint = computed(function () {
         if (!loadError.value) return "";
         if ((ctx.bytes || 0) > 12 * 1024 * 1024 && /fetch|network|Failed|HTTP 5/i.test(loadError.value)) {
-          return "这条通道对单次响应有大小限制（实测 10MB 能过、16MB 会被断开）。大文件请用下面的按钮下载后在本机查看。";
+          return "这条通道对单次响应有大小限制（10MB 能过、16MB 会被断开）。大文件请用下面的按钮下载后在本机查看。";
         }
         return "";
       });

@@ -25,7 +25,7 @@ AI_PRESETS = [
      "model": ["glm-4-flash", "glm-4-plus"]},
     {"name": "硅基流动", "desc": "聚合平台", "base_url": "https://api.siliconflow.cn/v1",
      "model": ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-7B-Instruct"]},
-    {"name": "本地 Ollama", "desc": "本机跑", "base_url": "http://127.0.0.1:11434/v1",
+    {"name": "本地 Ollama", "desc": "本地跑", "base_url": "http://127.0.0.1:11434/v1",
      "model": ["qwen2.5:7b"]},
 ]
 

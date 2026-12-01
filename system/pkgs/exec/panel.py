@@ -1,7 +1,7 @@
 """右侧内嵌的网页面板。
 
 网页站几乎都会用 X-Frame-Options / CSP 拒绝被 iframe 嵌入（百度、GitHub 都拒绝，
-实测 iframe 里只剩一个禁止图标），所以这里不用 iframe：直接开一扇**真的** WebView2
+iframe 里只剩一个禁止图标），所以这里不用 iframe：直接开一扇**真的** WebView2
 窗口，再用 SetParent 贴进主窗口的右侧区域。这样地址栏、证书、登录全都是浏览器自己的，
 页面也不会被站点判成「被嵌入」。
 

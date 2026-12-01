@@ -61,7 +61,7 @@ function stamp() {
 }
 
 // 忙的提示只是顶上一个小胶囊：**不挡点击、不压暗屏幕**。
-// 以前它是全屏遮罩，git 在大目录里跑 / 联网读云端要十几秒，界面看着就像卡死了。
+// 不做全屏遮罩：git 在大目录里跑 / 联网读云端要十几秒，遮住界面就像卡死。
 var busyN = 0, busyT = null, busyTick = null, busyT0 = 0, busyMsg = '';
 function paintBusy() {
   var x = el('busyText');

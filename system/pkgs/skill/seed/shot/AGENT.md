@@ -23,7 +23,7 @@ moss :skill doc shot          ← 就是这一份说明
 ## 它会怎么回话
 
 ```
-整个屏幕 截下来了：D:\python\two\moss\user_data\state\shot\shots\shot-20261005-181500.png（7680×2160，8782372 字节）
+整个屏幕 截下来了：D:\...\user_data\state\shot\shots\shot-20261005-181500.png（7680×2160，8782372 字节）
 （我看不到图 —— 这是留证据给用户看的；要看像素请自己用 PIL 量。）
 ```
 

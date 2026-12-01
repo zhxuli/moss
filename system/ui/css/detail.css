@@ -42,7 +42,7 @@
   .dp-card{border-color:rgba(255,255,255,.05)}
 }
 
-/* 使用说明：折在整页最下面；展开 / 收起改成箭头（原来是"展开 / 收起"那行字，
+/* 使用说明：折在整页最下面；展开 / 收起用箭头（不用"展开 / 收起"那行字，
    固定占一条右边缘，还看不出到底开没开） */
 .dp-card.dp-doc-card{padding:0}
 .dp-doc{padding:0;border-radius:var(--dp-radius-lg)}
@@ -327,7 +327,7 @@ button.dp-browse svg{width:15px;height:15px}
 .dp-tip:hover::after,.dp-tip:hover::before{opacity:1;visibility:visible;
   transform:translateX(-50%) translateY(-4px)}
 
-/* ★ 详情页的 tip 允许换行 + 限宽：参数说明那种长句原来 nowrap，一条就能把
+/* ★ 详情页的 tip 允许换行 + 限宽：参数说明那种长句不能 nowrap，一条就能把
    #pane-detail 撑出 600px 横向滚动条（页面底部就多出个横条，白白占地方） */
 #pane-detail .dp-tip::after{max-width:min(320px,60vw);white-space:normal;
   text-align:left;line-height:1.5}

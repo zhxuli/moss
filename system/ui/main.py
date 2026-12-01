@@ -5635,7 +5635,7 @@ def _float_ready(win):
 def _watch_float(pid, win):
     """窗口建出来 ≠ 页面加载成功。
 
-    ★ 真事（2026-11-14 用户报的「点独立窗口是一片空白」）：WebView2 运行时会自己更新
+    ★ 窗口建出来 ≠ 页面能加载：WebView2 运行时会自己更新
       （这台机器 11-14 凌晨 3:37 从 157.0.4341.46 换成了 .57）。moss 界面进程要是那会儿
       还开着，它手里那套 WebView2 环境还是旧的 —— 之后**新开**的 WebView2（= 浮动窗口）
       就初始化不起来：窗口出来了，里面一帧文档都没有，连请求都不发，页面那边一行日志
@@ -5816,7 +5816,7 @@ def _hook_webview_log():
 
     ★ 它的报错（最典型的就是 `WebView2 initialization failed with exception: ...`）默认只
       走 logging 到 stderr —— 双击启动的 moss 根本没有 stderr，于是"窗口空白"这种事就彻底
-      没有线索可查（2026-11-14 那次排查就是卡在这儿）。"""
+      没有线索可查。"""
     try:
         import logging as _logging
 
