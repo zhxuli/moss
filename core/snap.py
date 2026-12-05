@@ -3,15 +3,12 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import sys
-import time
 from pathlib import Path
 
 from . import out
 from . import paths
 
-TRASH_DIRNAME = "trash"
 MAX_SCAN_FILES = 20000
 EXIT_OK, EXIT_USE, EXIT_NOTHING, EXIT_FAIL = 0, 2, 3, 4
 
@@ -41,18 +38,6 @@ def _resolve(rel):
             return (root / sub.replace("/", os.sep)) if sub else root
     raise ValueError("不认识的根 '%s'（只允许 user / system / abs）" % key)
 
-def _trash(path):
-    rel = _rel_of(path).replace(":", "")
-    dest = paths.USER_DIR / TRASH_DIRNAME / time.strftime("%Y%m%d-%H%M%S") / Path(rel)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    n = dest
-    i = 1
-    while n.exists():
-        n = dest.with_name(dest.name + "-%d" % i)
-        i += 1
-    shutil.move(str(path), str(n))
-    return str(n)
-
 def _store():
     ui = str(paths.SYSTEM_DIR / "ui")
     if ui not in sys.path:
@@ -73,7 +58,7 @@ def _size(n):
 
 def _flatten(argv):
     pos, opt, flag = [], {}, set()
-    FLAGS = {"--json", "--sync", "--yes", "-y", "--all", "--keep-bak", "--help", "-h"}
+    FLAGS = {"--json", "--mirror", "--yes", "-y", "--all", "--keep-bak", "--help", "-h"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -183,7 +168,7 @@ def _diff(b, st, bid, group, rel=""):
 
 def _cmd_list(opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     g = opt.get("--group") or ""
     js = "--json" in flag
     if g:
@@ -211,7 +196,7 @@ def _cmd_list(opt, flag):
 
 def _cmd_save(pos, opt, flag, subj_srcs=()):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     srcs = list(subj_srcs) or [str(Path(p).resolve()) for p in (pos or [str(Path.cwd())])]
     out.print_cyan("正在扫描 %d 个来源…（大目录会慢，先数一遍文件）" % len(srcs))
     n_files = 0
@@ -296,7 +281,7 @@ def _pick(b, st, key, group):
 
 def _cmd_show(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     bid, g = _pick(b, st, pos[0] if pos else "", opt.get("--group") or "")
     if not bid:
         out.print_cyan("[错误] 没找到这次快照（用 moss --snap list 看有哪些）。")
@@ -312,7 +297,7 @@ def _cmd_show(pos, opt, flag):
 
 def _cmd_diff(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     bid, g = _pick(b, st, pos[0] if pos else "", opt.get("--group") or "")
     if not bid:
         if g:
@@ -347,14 +332,14 @@ def _cmd_diff(pos, opt, flag):
 
 def _cmd_restore(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     bid, g = _pick(b, st, pos[0] if pos else "", opt.get("--group") or "")
     if not bid:
         out.print_cyan("[错误] 没找到这次快照。")
         return EXIT_NOTHING
-    sync = "--sync" in flag
+    mirror = "--mirror" in flag
     only = opt.get("--only") or "changed"
-    plan = st.plan(bid, None, only, sync=True, group=g)
+    plan = st.plan(bid, None, only, mirror=True, group=g)
     c = plan.get("counts") or {}
     if not (c.get("overwrite") or c.get("create") or c.get("extra")):
         out.print_cyan("不用恢复：现在和这次快照已经一样了。")
@@ -363,21 +348,21 @@ def _cmd_restore(pos, opt, flag):
     if not _need_yes(flag, "%s：补 %d、回退 %d、跳过 %d%s"
                      % (plan.get("title") or bid, c.get("create") or 0,
                         c.get("overwrite") or 0, c.get("skip") or 0,
-                        ("、挪走 %d（进回收站）" % extra) if (sync and extra) else "")):
+                        ("、删掉 %d（快照里没有的）" % extra) if (mirror and extra) else "")):
         return EXIT_USE
-    r = st.restore(bid, None, only, sync=sync, group=g)
+    r = st.restore(bid, None, only, mirror=mirror, group=g)
     if "--json" in flag:
         print(_j(r))
     else:
         cc = r.get("counts") or {}
-        out.print_cyan("恢复完：补 %s · 挪走 %s%s"
-                       % (cc.get("restored", 0), cc.get("trashed", 0),
+        out.print_cyan("恢复完：补 %s · 删掉 %s%s"
+                       % (cc.get("restored", 0), cc.get("deleted", 0),
                           (" · 出错 %s" % cc.get("errors")) if cc.get("errors") else ""))
     return EXIT_OK if not (r.get("counts") or {}).get("errors") else EXIT_FAIL
 
 def _cmd_export(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     if len(pos) < 2:
         out.print_cyan("[错误] 用法：moss --snap export <id|latest> <目标目录>")
         return EXIT_USE
@@ -397,7 +382,7 @@ def _cmd_export(pos, opt, flag):
 
 def _cmd_rm(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     g = opt.get("--group") or ""
     if "--all" in flag:
         if not g:
@@ -422,7 +407,7 @@ def _cmd_rm(pos, opt, flag):
 
 def _cmd_gc(opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     g = opt.get("--group") or ""
     pre = st.gc(True, g)
     if not pre.get("removed"):
@@ -484,7 +469,7 @@ def _find_tag(st, name):
 
 def _cmd_tags(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     g = opt.get("--group") or ""
     outd = {}
     for gg in ([g] if g else st.groups()):
@@ -510,7 +495,7 @@ def _split_id(pos, group):
 
 def _cmd_cat(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     key, rest = _split_id(pos, opt.get("--group") or "")
     bid, g = _pick(b, st, key, opt.get("--group") or "")
     if not bid:
@@ -554,7 +539,7 @@ def _cmd_cat(pos, opt, flag):
 
 def _cmd_ls(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     key, rest = _split_id(pos, opt.get("--group") or "")
     bid, g = _pick(b, st, key, opt.get("--group") or "")
     if not bid:
@@ -577,7 +562,7 @@ def _cmd_ls(pos, opt, flag):
 
 def _cmd_check(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     g = opt.get("--group") or ""
     bid = None
     if pos:
@@ -665,7 +650,7 @@ def _cmd_ignore(opt, flag):
 
 def _cmd_revert(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     gg0 = opt.get("--group") or ""
     tg, tid = _find_tag(st, str(pos[0])) if pos else (None, None)
     if tid:
@@ -692,28 +677,28 @@ def _cmd_revert(pos, opt, flag):
         mark = {"diff": "≠ ", "snap-only": "- ", "now-only": "+ ", "empty": "· "}[r["state"]]
         print("  %s%-28s %10s / %10s" % (mark, r["name"] + ("/" if r["dir"] else ""),
                                           _size(r["now"]), _size(r["snap"])))
-    sync = "--sync" in flag
-    plan = st.plan(bid, None, "changed", sync=True, group=g)
+    mirror = "--mirror" in flag
+    plan = st.plan(bid, None, "changed", mirror=True, group=g)
     pc = plan.get("counts") or {}
     out.print_cyan("要动的：补 %s · 回退 %s · 跳过 %s%s"
                    % (pc.get("create", 0), pc.get("overwrite", 0), pc.get("skip", 0),
-                      (" · 挪走 %s（进回收站）" % pc.get("extra", 0)) if sync else ""))
+                      (" · 删掉 %s（快照里没有的）" % pc.get("extra", 0)) if mirror else ""))
     if "--yes" not in flag:
-        out.print_cyan("确认就再加一个 --yes（要「一模一样」再加 --sync：多出来的挪进回收站）")
+        out.print_cyan("确认就再加一个 --yes（连多出来的也删掉，再加 --mirror）")
         return EXIT_USE
-    r = st.restore(bid, None, "changed", sync=sync, group=g)
+    r = st.restore(bid, None, "changed", mirror=mirror, group=g)
     cc = r.get("counts") or {}
     if "--json" in flag:
         print(_j({"ok": True, "id": bid, "group": g, "counts": cc, "changed": changed}))
     else:
-        out.print_cyan("回退完：补 %s · 挪走 %s%s"
-                       % (cc.get("restored", 0), cc.get("trashed", 0),
+        out.print_cyan("回退完：补 %s · 删掉 %s%s"
+                       % (cc.get("restored", 0), cc.get("deleted", 0),
                           (" · 出错 %s" % cc.get("errors")) if cc.get("errors") else ""))
     return EXIT_OK if not cc.get("errors") else EXIT_FAIL
 
 def _cmd_grep(pos, opt, flag):
     b = _store()
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     key, rest = _split_id(pos, opt.get("--group") or "")
     if not rest:
         out.print_cyan("[错误] 用法：moss --snap grep <对象> <关键词> [目录]")
@@ -780,7 +765,7 @@ def _cmd_presets(pos, opt, flag):
     if not srcs:
         out.print_cyan("[错误] 认不出这个对象。")
         return EXIT_USE
-    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve, trash=_trash)
+    st = b.BackupStore(paths.USER_DIR / "backups", _rel_of, _resolve)
     rows = st.presets(srcs)
     if "--json" in flag:
         print(_j({"ok": True, "sources": [_rel_of(Path(x)) for x in srcs], "presets": rows}))
@@ -799,13 +784,13 @@ USAGE_SNAP = """moss --snap …                版本快照（备份/恢复）�
   moss --snap <子命令> [对象] …          对象 = **插件名**（`:md5` / `md5`）或一个路径\n                                         路径也可以是**外部目录**（D:\\proj\\x）；\n                                         它落在 `@abs-<8位>` 那个组里（中文名一律这样，免得撞名）\n  moss --snap group <路径|插件名>        **只算不算存**：这个对象会落到哪个分组
   moss --snap presets <路径|插件名>      看预设过滤规则在这个目录里各命中多少（界面用的是同一套）
   moss --snap list [对象] [--group <包id>]  列出快照（不给对象就是按组汇总）
-  moss --snap save [对象] [路径…] [--title T] [--note N] [--tag 名字] [--group G]\n                                         加 --tag = 钉一个点（revert 时可以按标签回）\n  moss --snap revert <对象> [id|标签] [--sync] [--yes]\n                                         一键「对比 + 回退」：先列「变了什么」，再按只写回对齐\n  moss --snap tags [对象]                看钉过哪些标签\n  moss --snap grep <对象> <关键词> [目录]  在**快照里**搜内容（只读；包改废了就查原来怎么写的）
+  moss --snap save [对象] [路径…] [--title T] [--note N] [--tag 名字] [--group G]\n                                         加 --tag = 钉一个点（revert 时可以按标签回）\n  moss --snap revert <对象> [id|标签] [--mirror] [--yes]\n                                         一键「对比 + 回退」：先列「变了什么」，再按替换对齐\n  moss --snap tags [对象]                看钉过哪些标签\n  moss --snap grep <对象> <关键词> [目录]  在**快照里**搜内容（只读；包改废了就查原来怎么写的）
                                          存一次快照；不给路径 = 当前目录
   moss --snap show <id|latest>           看那一次的清单（有哪些文件）
   moss --snap diff <id|latest> [目录]    和**现在**比：一致/变了/快照有我没了/我有多/空
-  moss --snap restore <id|latest> [--only changed|missing|all] [--sync] [--yes]
-                                         恢复；默认"只写回"（多出来的不动）
-                                         --sync = 一模一样（多出来的挪进回收站）
+  moss --snap restore <id|latest> [--only changed|missing|all] [--mirror] [--yes]
+                                         恢复；默认"替换"（多出来的不动）
+                                         --mirror = 镜像还原（多出来的直接删掉）
   moss --snap export <id|latest> <目录> [--keep-bak] [--yes]
                                          导出到某个文件夹（原文件不动）
   moss --snap rm <id|latest> [--yes]     删掉一次

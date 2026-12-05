@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -581,6 +582,85 @@ _pkg_hidden = {}
 EMBED = {}
 EMBED_LOCK = threading.Lock()
 EMBED_STOPPED = set()
+_EMBED_WAIT = {}
+_EMBED_PREFER = {}
+EMBED_LOG_PATH = USER_DATA / "state" / "_embed.log"
+
+def _embed_runtime_python():
+    base = HOME / "system" / "runtimes" / "python"
+    try:
+        for d in sorted([x for x in base.iterdir() if x.is_dir()], reverse=True):
+            exe = d / "python.exe"
+            if exe.is_file():
+                return exe
+    except OSError:
+        pass
+    return Path(sys.executable)
+
+
+def _embed_direct_argv(pid, args_text=""):
+    """不经过 moss.exe：runtime python + bootstrap.py + 包入口。
+
+    启动器那一层要是把管道弄丢了（子进程读的不是宿主那根），这条路能绕开它。
+    """
+    rec = None
+    for p in (DATA.get("packages") or []):
+        if str(p.get("id")) == str(pid):
+            rec = p
+            break
+    if not rec or not rec.get("dir"):
+        return None
+    pdir = Path(str(rec["dir"]))
+    try:
+        spec = json.loads((pdir / "pkg.json").read_text(encoding="utf-8"))
+    except Exception:
+        spec = {}
+    if str(spec.get("runner") or "python").lower() != "python":
+        return None
+    entry = str((spec.get("entry") or {}).get("file") or "main.py")
+    target = pdir / entry
+    boot = HOME / "system" / "bootstrap.py"
+    if not target.is_file() or not boot.is_file():
+        return None
+    params = {}
+    for it in (spec.get("params") or []):
+        if isinstance(it, dict) and it.get("name"):
+            params[str(it["name"])] = it.get("default", "")
+    data = USER_DATA / "state" / str(pid)
+    fd, rf = tempfile.mkstemp(prefix="moss_result_", suffix=".json")
+    os.close(fd)
+    env = dict(os.environ)
+    env.update({
+        "MOSS_UI_EMBED": "1",
+        "MOSS_INTERACTIVE": "1",
+        "MOSS_HOME": str(HOME),
+        "MOSS_USER_DATA_DIR": str(USER_DATA),
+        "MOSS_PKG_ID": str(pid),
+        "MOSS_PKG_VERSION": str(spec.get("version") or ""),
+        "MOSS_PKG_PARAMS": json.dumps(params, ensure_ascii=False),
+        "MOSS_ARGS": " ".join(_split(args_text)),
+        "MOSS_VIA": "ui",
+        "MOSS_RESULT_FILE": rf,
+        "MOSS_PLUGIN_DATA_DIR": str(data),
+        "MOSS_PLUGIN_CACHE_DIR": str(data / "cache"),
+        "MOSS_PLUGIN_LOG_DIR": str(data / "logs"),
+        "MOSS_PLUGIN_TMP_DIR": str(data / "tmp"),
+        "PYTHONIOENCODING": "utf-8",
+    })
+    return [str(_embed_runtime_python()), str(boot), str(target)], env
+
+
+def _embed_log(text):
+    """内嵌通道的流水账：发出去的、回话的、页面没接住的、进程退出的。"""
+    try:
+        EMBED_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        if EMBED_LOG_PATH.is_file() and EMBED_LOG_PATH.stat().st_size > 128 * 1024:
+            keep = EMBED_LOG_PATH.read_text(encoding="utf-8", errors="replace")[-32 * 1024:]
+            EMBED_LOG_PATH.write_text(keep, encoding="utf-8")
+        with open(EMBED_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%H:%M:%S"), text))
+    except Exception:
+        pass
 
 _EMBED_DENY = ("user_data/config/", "user_data/backups/", "user_data/history/",
                "user_data/state/", "user_data/trash/", ".git/", "core/", "venv/",
@@ -1246,19 +1326,34 @@ def _pump_embed(pid, proc):
             if not s.strip():
                 continue
             if s.lstrip().startswith("{"):
-                try:
-                    _js(_float_win(pid) or window,
-                        "window.__mossEmbedFromBackend(%s, %s)"
-                        % (json.dumps(str(pid)), json.dumps(s, ensure_ascii=False)))
-                except Exception:
-                    pass
+                ok_js = _js(_float_win(pid) or window,
+                            "window.__mossEmbedFromBackend(%s, %s)"
+                            % (json.dumps(str(pid)), json.dumps(s, ensure_ascii=False)))
+                if not ok_js:
+                    _embed_log("page %s 没接住：%s" % (pid, s[:120]))
+                else:
+                    mid = ""
+                    try:
+                        mid = str((json.loads(s) or {}).get("id") or "")
+                    except Exception:
+                        mid = ""
+                    if mid:
+                        with EMBED_LOCK:
+                            got = (_EMBED_WAIT.get(pid) or {}).pop(mid, None)
+                        if got:
+                            _embed_log("reply %s %s %.0f ms"
+                                       % (pid, got[0], (time.time() - got[1]) * 1000))
             else:
+                n = 0
                 with EMBED_LOCK:
                     rec = EMBED.get(pid)
                     if rec is not None:
                         rec["lines"].append(s + "\n")
                         if len(rec["lines"]) > 500:
                             del rec["lines"][:200]
+                        n = len(rec["lines"])
+                if 0 < n <= 30:
+                    _embed_log("out %s %s" % (pid, s[:160]))
     except Exception:
         pass
     finally:
@@ -1267,6 +1362,7 @@ def _pump_embed(pid, proc):
         except Exception:
             pass
         code = proc.returncode
+        _embed_log("exit %s code=%s" % (pid, code))
         with EMBED_LOCK:
             if EMBED.get(pid, {}).get("proc") is proc:
                 EMBED.pop(pid, None)
@@ -4109,7 +4205,6 @@ class Api:
         import backup as _bk
         return _bk.BackupStore(USER_DATA / _bk.STORE_DIRNAME, _rel_page,
                                lambda rel: _resolve(rel)[1],
-                               trash=lambda p: _trash(Path(p)),
                                log=drop_log,
                                ignore_file=USER_DATA / "config" / _bk.IGNORE_NAME)
 
@@ -4348,22 +4443,22 @@ class Api:
         except Exception as e:
             return {"ok": False, "msg": str(e)}
 
-    def backup_plan(self, bid, rels=None, only="all", sync=False, group=""):
+    def backup_plan(self, bid, rels=None, only="all", mirror=False, group=""):
         try:
             st = self._backup_store()
-            return st.plan(bid, rels=rels, only=only, sync=bool(sync),
+            return st.plan(bid, rels=rels, only=only, mirror=bool(mirror),
                            group=(str(group or "") or None))
         except Exception as e:
             return {"ok": False, "msg": str(e)}
 
-    def backup_restore(self, bid, rels=None, only="all", sync=False, group=""):
+    def backup_restore(self, bid, rels=None, only="all", mirror=False, group=""):
         try:
             st = self._backup_store()
-            r = st.restore(bid, rels=rels, only=only, sync=bool(sync),
+            r = st.restore(bid, rels=rels, only=only, mirror=bool(mirror),
                            group=(str(group or "") or None))
             c = r.get("counts") or {}
-            r["msg"] = "恢复 %s 个、跳过 %s 个、挪走 %s 个、出错 %s 个" % (
-                c.get("restored", 0), c.get("skipped", 0), c.get("trashed", 0),
+            r["msg"] = "恢复 %s 个、跳过 %s 个、删掉 %s 个、出错 %s 个" % (
+                c.get("restored", 0), c.get("skipped", 0), c.get("deleted", 0),
                 c.get("errors", 0))
             return r
         except Exception as e:
@@ -4631,31 +4726,122 @@ class Api:
                     workdir = str(cwd)
             except OSError:
                 workdir = None
-        argv = HOST + ["--pkg", str(pid)] + _split(args_text)
+
+        tried = []
+        direct = None
+        if _EMBED_PREFER.get(pid) != "launcher":
+            try:
+                direct = _embed_direct_argv(pid, args_text)
+            except Exception as e:
+                _embed_log("直连参数算不出来：%s" % e)
+                direct = None
+        if direct:
+            argv2, env2 = direct
+            proc2 = self._embed_spawn(pid, argv2, env2, workdir, "直连")
+            if proc2 and self._embed_ping(pid, 5.0):
+                _EMBED_PREFER[pid] = "direct"
+                _plugin_run_note(pid)
+                return {"ok": True, "pid": proc2.pid}
+            if proc2:
+                tried.append("直连没回话")
+                self._embed_kill(pid)
+                _EMBED_PREFER[pid] = "launcher"
+
+        argv = HOST + ["--pkg", pid] + _split(args_text)
+        proc = self._embed_spawn(pid, argv, env, workdir, "启动器")
+        if not proc:
+            return {"ok": False, "msg": "内嵌进程起不来（%s）"
+                                        % ("、".join(tried) or "启动器没起来")}
+        _EMBED_PREFER[pid] = "launcher"
+        _plugin_run_note(pid)
+        if tried:
+            _embed_log("start %s 改用启动器：%s" % (pid, "、".join(tried)))
+        return {"ok": True, "pid": proc.pid}
+
+    def _embed_spawn(self, pid, argv, env, workdir, how):
         try:
             proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.PIPE, env=env, cwd=workdir,
                                     text=True, encoding="utf-8", errors="replace",
                                     bufsize=1, creationflags=NO_WINDOW)
         except OSError as e:
-            return {"ok": False, "msg": "启动失败：%s" % e}
+            _embed_log("spawn %s（%s）失败：%s" % (pid, how, e))
+            return None
         with EMBED_LOCK:
             EMBED[pid] = {"proc": proc, "lines": []}
         threading.Thread(target=_pump_embed, args=(pid, proc), daemon=True).start()
-        _plugin_run_note(pid)
-        return {"ok": True, "pid": proc.pid}
+        _embed_log("start %s（%s）进程=%s %s" % (pid, how, proc.pid, " ".join(argv)))
+        return proc
+
+    def _embed_kill(self, pid):
+        with EMBED_LOCK:
+            rec = EMBED.pop(pid, None)
+            _EMBED_WAIT.pop(pid, None)
+        if not rec:
+            return
+        proc = rec["proc"]
+        with EMBED_LOCK:
+            EMBED_STOPPED.add(proc)
+        try:
+            _kill_tree(proc.pid)
+            proc.kill()
+        except Exception:
+            pass
+
+    def _embed_ping(self, pid, timeout=4.0):
+        """起完先自己 ping 一次：分得清「管道不通」和「页面还没说话」。"""
+        with EMBED_LOCK:
+            rec = EMBED.get(pid)
+        if not rec:
+            return False
+        mid = "_p%d" % int(time.time() * 1000)
+        with EMBED_LOCK:
+            _EMBED_WAIT.setdefault(pid, {})[mid] = ("ping", time.time())
+        try:
+            rec["proc"].stdin.write(json.dumps({"id": mid, "method": "ping", "params": {}}) + "\n")
+            rec["proc"].stdin.flush()
+        except Exception as e:
+            _embed_log("ping %s 写不进去：%s" % (pid, e))
+            return False
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with EMBED_LOCK:
+                done = mid not in (_EMBED_WAIT.get(pid) or {})
+            if done:
+                return True
+            if rec["proc"].poll() is not None:
+                _embed_log("ping %s 进程提前退出（%s）" % (pid, rec["proc"].returncode))
+                return False
+            time.sleep(0.05)
+        with EMBED_LOCK:
+            (_EMBED_WAIT.get(pid) or {}).pop(mid, None)
+        _embed_log("ping %s %.0f 秒没回话" % (pid, timeout))
+        return False
 
     def embed_send(self, pid, text):
         pid = str(pid)
         with EMBED_LOCK:
             rec = EMBED.get(pid)
         if not rec or rec["proc"].poll() is not None:
+            _embed_log("send %s 失败：内嵌进程已经结束" % pid)
             return {"ok": False, "msg": "这个包的内嵌进程已经结束了"}
+        raw = str(text)
+        mid = method = ""
         try:
-            rec["proc"].stdin.write(str(text).rstrip("\n") + "\n")
+            m = json.loads(raw) or {}
+            mid, method = str(m.get("id") or ""), str(m.get("method") or "")
+        except Exception:
+            pass
+        if mid:
+            with EMBED_LOCK:
+                _EMBED_WAIT.setdefault(pid, {})[mid] = (method or "?", time.time())
+        try:
+            rec["proc"].stdin.write(raw.rstrip("\n") + "\n")
             rec["proc"].stdin.flush()
         except (BrokenPipeError, OSError, ValueError) as e:
+            _embed_log("send %s %s 写不进去：%s" % (pid, method or "?", e))
             return {"ok": False, "msg": "写不进去了：%s" % e}
+        _embed_log("send %s %s%s" % (pid, method or "—", (" id=" + mid) if mid else ""))
         return {"ok": True}
 
     def embed_stop(self, pid):
@@ -4668,6 +4854,7 @@ class Api:
         proc = rec["proc"]
         with EMBED_LOCK:
             EMBED_STOPPED.add(proc)
+        _embed_log("stop %s" % pid)
         _kill_tree(proc.pid)
         try:
             proc.kill()

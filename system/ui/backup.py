@@ -197,7 +197,7 @@ def hash_bytes(data):
     return h.hexdigest()
 
 class BackupStore:
-    def __init__(self, root, rel_of, resolve, excludes=None, trash=None, log=None,
+    def __init__(self, root, rel_of, resolve, excludes=None, log=None,
                  ignore_file=None):
         self.root = Path(root)
         self.rel_of = rel_of
@@ -212,7 +212,6 @@ class BackupStore:
             self.ignore_file = new_ignore if (new_ignore.exists() or not old_ignore.exists()) else old_ignore
         if excludes is None:
             self.excludes += parse_ignore(self._read_ignore())
-        self.trash = trash
         self.log = log
         self._migrating = False
 
@@ -656,7 +655,51 @@ class BackupStore:
             return {"ok": True, "binary": True, "size": size, "truncated": size > limit,
                     "fp": fp, "head": raw[:64].hex(" ")}
 
-    def plan(self, bid, rels=None, only="all", sync=False, group=None):
+    def _remove(self, path):
+        p = Path(path)
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(str(p))
+        else:
+            p.unlink()
+
+    def _prune_dirs(self, m):
+        keep = set()
+        for e in m.get("files") or []:
+            parts = str(e.get("rel") or "").split("/")
+            for i in range(1, len(parts)):
+                keep.add("/".join(parts[:i]))
+        for rel in m.get("empty_dirs") or []:
+            keep.add(str(rel))
+        store_prefix = str(self.root.resolve())
+        gone = []
+        for src in (m.get("sources") or []):
+            try:
+                base = self.resolve(src)
+            except Exception:
+                continue
+            if not base.is_dir() or base.is_symlink():
+                continue
+            todo = []
+            for cur_dir, dirs, _names in os.walk(base):
+                curp = Path(cur_dir)
+                dirs[:] = [d for d in sorted(dirs)
+                           if not self._skip_dir_name(d, is_dir=True)
+                           and not str((curp / d).resolve()).startswith(store_prefix)]
+                todo.append(curp)
+            for curp in reversed(todo):
+                if curp == base:
+                    continue
+                rel = self.rel_of(curp)
+                if not rel or rel in keep or self._skip_rel(rel):
+                    continue
+                try:
+                    curp.rmdir()
+                    gone.append(rel)
+                except OSError:
+                    pass
+        return gone
+
+    def plan(self, bid, rels=None, only="all", mirror=False, group=None):
         g = self._group_of(bid, group)
         m = self.manifest(bid, g)
         want = set(rels) if rels else None
@@ -693,7 +736,7 @@ class BackupStore:
                 action, why = "skip", "已经一样"
             rows.append({"rel": rel, "action": action, "why": why, "fp": fp,
                          "size": e.get("size", 0)})
-        if sync and want is None:
+        if mirror and want is None:
             rows.extend(self._extras(m))
         cnt = {}
         for r in rows:
@@ -736,16 +779,16 @@ class BackupStore:
                     except OSError:
                         size = 0
                     out.append({"rel": rel, "action": "extra", "fp": "", "size": size,
-                                "why": "现在多出来的（同步模式会挪进回收站）"})
+                                "why": "现在多出来的（镜像还原会删掉）"})
         self.excludes = _saved_ex
         return out
 
-    def restore(self, bid, rels=None, only="all", sync=False, group=None):
+    def restore(self, bid, rels=None, only="all", mirror=False, group=None):
         g = self._group_of(bid, group)
-        plan = self.plan(bid, rels, only, sync=sync, group=g)
+        plan = self.plan(bid, rels, only, mirror=mirror, group=g)
         m = self.manifest(bid, g)
         by_rel = {e["rel"]: e for e in (m.get("files") or [])}
-        done, skipped, errors, trashed = [], [], [], []
+        done, skipped, errors, deleted = [], [], [], []
         for r in plan["rows"]:
             if r["action"] in ("same", "skip"):
                 skipped.append(r["rel"])
@@ -760,11 +803,8 @@ class BackupStore:
                     errors.append("%s：%s" % (r["rel"], ex))
                     continue
                 try:
-                    if self.trash:
-                        self.trash(t)
-                    else:
-                        t.unlink()
-                    trashed.append(r["rel"])
+                    self._remove(t)
+                    deleted.append(r["rel"])
                 except OSError as ex:
                     errors.append("%s：%s" % (r["rel"], ex))
                 continue
@@ -773,12 +813,6 @@ class BackupStore:
             try:
                 target = self.resolve(r["rel"])
                 target.parent.mkdir(parents=True, exist_ok=True)
-                if r["action"] == "overwrite":
-                    bak = target.with_name(target.name + ".bak")
-                    try:
-                        shutil.copyfile(target, bak)
-                    except OSError:
-                        pass
                 shutil.copyfile(src, target)
                 if e.get("mtime"):
                     try:
@@ -797,11 +831,13 @@ class BackupStore:
                     made_dirs.append(rel)
             except Exception:
                 pass
+        gone_dirs = self._prune_dirs(m) if mirror else []
         return {"ok": True, "id": bid, "group": g, "restored": done, "skipped": skipped,
-                "errors": errors, "dirs": made_dirs, "trashed": trashed,
+                "errors": errors, "dirs": made_dirs, "deleted": deleted,
+                "dirs_deleted": gone_dirs,
                 "counts": {"restored": len(done), "skipped": len(skipped),
                            "errors": len(errors), "dirs": len(made_dirs),
-                           "trashed": len(trashed)}}
+                           "deleted": len(deleted), "dirs_deleted": len(gone_dirs)}}
 
     def _rel_in_backup(self, man, rel):
         srcs = [str(x) for x in (man.get("sources") or []) if x]

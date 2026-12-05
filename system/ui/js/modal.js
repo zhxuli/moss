@@ -54,7 +54,7 @@ function closeModal(){
   const ex = $("#m-extra");
   if (ex){ ex.hidden = true; ex.innerHTML = ""; }
   const card = document.querySelector("#modal .card");
-  if (card) card.classList.remove("wide", "np-card");
+  if (card) card.classList.remove("wide", "np-card", "bk-card");
   modalCb = null; modalCb2 = null;
 }
 

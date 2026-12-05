@@ -2,14 +2,14 @@
   "spec": 1,
   "id": "kill",
   "kind": "task",
-  "version": "1.0",
+  "version": "1.1",
   "name": {
     "zh-CN": "杀进程",
     "en": "Kill process"
   },
   "desc": {
-    "zh-CN": "按进程名（模糊匹配）或端口号结束进程：命中后按可执行文件路径分组，上下键选一组，或清理全部",
-    "en": "Kill processes by name or by listening port"
+    "zh-CN": "按进程名（模糊匹配）或端口号结束进程：只命中一个就直接杀；命中多个只列出来，用 --pid 指哪个、或 --all 全杀",
+    "en": "Kill a process by name or listening port; lists candidates when several match"
   },
   "tags": [
     "进程",
@@ -25,11 +25,12 @@
   },
   "params": [
     {
-      "name": "query",
+      "name": "args",
       "type": "string",
       "required": false,
-      "desc": "进程名（大小写不敏感的包含匹配），或端口号（纯数字 = 找正在监听它的进程）",
-      "placeholder": "node  或  8080"
+      "rest": true,
+      "desc": "搜索词（进程名或端口号），后面可跟 --pid <PID,...> 或 --all",
+      "placeholder": "node --pid 1203   |   8080   |   node --all"
     }
   ],
   "env": {
@@ -45,11 +46,30 @@
     "fsRead": [],
     "elevated": false
   },
+  "docs": {
+    "agent": "AGENT.md"
+  },
   "output": {
-    "mode": "text"
+    "mode": "text",
+    "schema": {
+      "query": "string",
+      "matched": "int",
+      "killed": ["int"],
+      "failed": ["int"],
+      "candidates": [{"pid": "int", "name": "string", "exe": "string", "mem_mb": "float", "ports": ["int"]}]
+    }
   },
   "ai": {
-    "expose": false,
-    "risk": "high"
+    "expose": true,
+    "risk": "high",
+    "why": "端口被占、进程卡死时用它按名字或端口结束进程；无交互，唯一命中直接杀，多个命中列出候选让你用 --pid 精确指定",
+    "timeout": 60,
+    "examples": [
+      "node",
+      "8080",
+      {"args": "--pid 1203", "note": "直接杀某个已知 PID"},
+      {"args": "node --pid 1203", "note": "先按名字找，只杀其中的 1203"},
+      {"args": "node --all", "note": "把匹配到的全部杀掉，慎用"}
+    ]
   }
 }

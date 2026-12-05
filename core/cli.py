@@ -1774,6 +1774,9 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
         if not argv and shell.gui_mode():
             return cmd_ui([])
+        if not argv and not out.stdout_is_terminal():
+            # 用法打给没人看得见的地方：把判定依据记下来，省得下次只能靠猜。
+            ui.log_launch("没走界面：" + shell.launch_report())
         out.conditional_clear_screen()
         print(USAGE)
         print()

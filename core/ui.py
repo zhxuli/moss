@@ -195,6 +195,10 @@ def _launch_note(text):
     except Exception:
         pass
 
+def log_launch(text):
+    """把这次的启动判定写进 _ui_launch.log，界面没起来时还能查到原因。"""
+    _launch_note(text)
+
 def _own_console_launch():
     try:
         return bool(shell_mod.console_is_only_ours())
@@ -209,6 +213,8 @@ def launch(args=None):
         return 1
 
     exe, _ = _python(table)
+    if shell_mod.gui_mode():
+        shell_mod.hide_console()
     fd, tmp = tempfile.mkstemp(prefix="moss-ui-", suffix=".json")
     os.close(fd)
     tmp_path = Path(tmp)

@@ -1044,8 +1044,7 @@ function aiPlanHtml(p){
     out.push("<b>没有可回退的快照</b> —— 删掉之后代码回不到那一刻，**只是记录没了**。");
   }
   (p.warnings || []).forEach(w => out.push("⚠ " + esc(String(w))));
-  out.push('<span class="dim">回退要用的那条快照**保留**；你自己存的快照一条都不动；覆盖前会留 ' +
-           '<code>.bak</code>。</span>');
+  out.push('<span class="dim">回退要用的那条快照**保留**；你自己存的快照一条都不动。</span>');
   return out.join("<br>");
 }
 
@@ -2085,8 +2084,7 @@ const MossAi = {
       if (!snap){ toast("这次没存快照，没得退。", true); return; }
       askConfirm("回退到开工前？",
         "把 <code>" + esc(this.shortPath(target)) + "</code> 回到快照 <code>" + esc(snap.id) +
-        "</code> 那一刻（AI 动手之前）。<br>只写回：缺的补上、改过的退回去，<b>多出来的不动</b>；" +
-        "覆盖前会留 <code>.bak</code>。",
+        "</code> 那一刻（AI 动手之前）。<br>替换：缺的补上、改过的退回去，<b>多出来的不动</b>。",
         async () => {
           try{
             const r = await window.pywebview.api.backup_restore(snap.id, null, "all", false,
@@ -3678,7 +3676,7 @@ const MossAi = {
                   <div class="ai-rsnap" v-if="t.result.snapshot">
                     <span>开工前已存快照 <code>{{ t.result.snapshot.id }}</code>（AI 存的，列表里带「AI」徽章）</span>
                     <button class="btn btn-outline" @click.stop="rollback(t.result.snapshot)"
-                            title="回到这次动手之前（只写回：缺的补上、变了的回退）">回退到开工前</button>
+                            title="回到这次动手之前（缺的补上、变了的替换回来，多出来的不动）">回退到开工前</button>
                   </div>
                   
 

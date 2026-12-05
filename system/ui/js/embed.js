@@ -1,4 +1,4 @@
-const EMB = {alive: {}, tick: null, floated: {}};
+const EMB = {alive: {}, tick: null, floated: {}, opening: {}};
 
 /* ★ 「界面」选项卡只有一个槽位，里面**只该显示当前这个包**的帧（契约 §4.2：
    「一个包一帧；界面那边只显示当前这个」）。别的包照旧在跑 —— 它们的后端和帧
@@ -30,10 +30,12 @@ function embedPidOfWin(win){
   return null;
 }
 async function embedFrameFor(p){
-  const rec0 = EMB.alive[p.id];
+  let rec0 = EMB.alive[p.id];
   if (rec0 && rec0.frame) return rec0.frame;
   const url = await embedUrl(p);
   if (!url) return null;
+  rec0 = EMB.alive[p.id];            // 等 URL 的这段时间里，别人可能已经把帧建好了
+  if (rec0 && rec0.frame) return rec0.frame;
   const f = document.createElement("iframe");
   f.dataset.pid = p.id;
   f.src = url;
@@ -55,17 +57,25 @@ function embedShow(pid){
 async function embedOpen(p, opts){
   const o = opts || {};
   if (!embedSupported(p)) return;
-  const rec = EMB.alive[p.id];
-  if (!rec){                                   
-    const r = await pywebview.api.embed_start(p.id, o.cwd || "", o.args || "");
-    if (!r || !r.ok){ toast("✗ 起不来：" + ((r && r.msg) || ""), true); return; }
-    const f = await embedFrameFor(p);
-    if (!f){ await pywebview.api.embed_stop(p.id); return; }   
-    embedTick(true);
+  const id = String(p.id);
+  if (EMB.opening[id]){                 // 同一秒点了两下：跟着第一次的结果走，别起第二份
+    try{ await EMB.opening[id]; }catch(e){}
+  }else if (!EMB.alive[id]){
+    const job = embedBringUp(p, o);
+    EMB.opening[id] = job;
+    try{ await job; }catch(e){}
+    finally{ delete EMB.opening[id]; }
   }
   embedSync();                 // 只显示当前包的帧（见 embedShownPid）
   paintEmbedTab();
   if (!o.keepTab) setTab("embed");
+}
+async function embedBringUp(p, o){
+  const r = await pywebview.api.embed_start(p.id, o.cwd || "", o.args || "");
+  if (!r || !r.ok){ toast("✗ 起不来：" + ((r && r.msg) || ""), true); return; }
+  const f = await embedFrameFor(p);
+  if (!f){ await pywebview.api.embed_stop(p.id); return; }   
+  embedTick(true);
 }
 async function embedStop(pid, quiet){
   if (!pid) return;

@@ -654,41 +654,120 @@ const MossFileSnap = {
         if (!plan || !plan.ok){ toast("✗ " + ((plan && plan.msg) || "计划算不出来"), true); return; }
       }finally{ BK.busy = ""; }
       const c = plan.counts || {};
-      const over = c.overwrite || 0, cre = c.create || 0, same = c.skip || 0;
-      const err = c.error || 0, extra = c.extra || 0;
-      if (!over && !cre && !extra){
-        toast("不用恢复：已经和快照里一样了" + (err ? ("（另有 " + err + " 块缺失）") : ""));
+      const write = (c.create || 0) + (c.overwrite || 0);
+      const extra = c.extra || 0;
+      if (!write && !extra){
+        toast("不用还原：已经和快照里一样了" + ((c.error || 0) ? ("（另有 " + c.error + " 块缺失）") : ""));
         return;
       }
-      const run = (sync) => async () => {
-        BK.busy = sync ? "对齐中…" : "恢复中…";
+      this.restoreDialog(plan, id, group);
+    },
+
+    restoreDialog(plan, id, group){
+      const c = plan.counts || {};
+      const cre = c.create || 0, over = c.overwrite || 0, same = c.skip || 0;
+      const extra = c.extra || 0, err = c.error || 0;
+      const write = cre + over;
+      const base = ((plan.sources && plan.sources[0]) || "").replace(/\/+$/, "");
+      const short = rel => {
+        const s = String(rel || "");
+        return (base && s.indexOf(base + "/") === 0) ? s.slice(base.length + 1) : s;
+      };
+      const rows = (plan.rows || []).filter(r => r.action === "extra")
+                    .sort((a, b) => String(a.rel).localeCompare(String(b.rel)));
+      const MAX = 300, shown = rows.slice(0, MAX);
+
+      const stat = (n, label) =>
+        '<div class="bkr-stat' + (n ? "" : " zero") + '"><b>' + n + '</b><span>' + label + '</span></div>';
+
+      const body =
+        '<div class="bkr-body">' +
+          '<div class="bkr-stats">' +
+            stat(cre, "缺的补上") + stat(over, "不一样的替换") + stat(same, "已经一样") +
+          '</div>' +
+          (err ? '<div class="bkr-alert">⚠ ' + err + ' 个文件的内容块缺失，还原时会跳过</div>' : "") +
+          (extra
+            ? '<div class="bkr-sec">' +
+                '<div class="bkr-sh"><span>快照里没有、现在多出来的 <b>' + extra + '</b> 个文件</span>' +
+                  '<span class="bkr-dim">删掉是永久的，不进回收站</span></div>' +
+                '<div class="bkr-list">' +
+                  shown.map(r =>
+                    '<div class="bkr-row"><span class="p" title="' + esc(String(r.rel)) + '">' +
+                    esc(short(r.rel)) + '</span><span class="s">' +
+                    humanSize(r.size || 0) + '</span></div>').join("") +
+                  (rows.length > shown.length
+                    ? '<div class="bkr-row more">还有 ' + (rows.length - shown.length) + ' 个没列出来</div>' : "") +
+                '</div>' +
+              '</div>'
+            : '<div class="bkr-note">当前目录里没有快照之外的文件，直接还原即可。</div>') +
+        '</div>';
+
+      const pick = extra
+        ? (write
+            ? '<button type="button" class="bkr-btn soft" id="bkr-keep">不删，只还原</button>' +
+              '<button type="button" class="bkr-btn danger" id="bkr-drop">删掉并还原</button>'
+            : '<button type="button" class="bkr-btn danger" id="bkr-drop">删掉这 ' + extra + ' 个文件</button>')
+        : '<button type="button" class="bkr-btn primary" id="bkr-go">还原</button>';
+
+      const card = document.querySelector("#modal .card");
+      if (card) card.classList.add("np-card", "bk-card");
+      const box = $("#m-extra");
+      if (!box) return;
+      box.hidden = false;
+      box.innerHTML =
+        '<div class="bkr">' +
+          '<div class="bkr-head">' +
+            '<div class="bkr-ht"><div class="bkr-title">还原快照</div>' +
+              '<div class="bkr-snap" title="' + esc(plan.title || "") + '">' +
+              esc(plan.title || plan.id || "") + '</div></div>' +
+            '<button type="button" class="bkr-x" id="bkr-x" title="关闭（Esc）" aria-label="关闭">' +
+            ico("x", "i") + '</button>' +
+          '</div>' + body +
+          '<div class="bkr-foot">' +
+            '<span class="bkr-meta">快照 ' + esc(plan.id || id) + '</span>' +
+            '<button type="button" class="bkr-btn ghost" id="bkr-cancel">取消</button>' + pick +
+          '</div>' +
+        '</div>';
+      $("#modal").classList.add("on");
+
+      const list = box.querySelector(".bkr-list");
+      if (list && list.scrollHeight > list.clientHeight + 2) list.classList.add("cut");
+
+      const lock = on => {
+        Array.prototype.slice.call(box.querySelectorAll("button"))
+          .forEach(b => { b.disabled = !!on; });
+      };
+      const setMeta = t => { const m = box.querySelector(".bkr-meta"); if (m) m.textContent = t; };
+      const meta = "快照 " + (plan.id || id);
+
+      const run = async (mirror) => {
+        lock(true);
+        setMeta(mirror ? "还原中…" : "替换中…");
         try{
-          const r = await pywebview.api.backup_restore(id, null, "changed", sync, group);
-          if (!r || !r.ok){ toast("✗ " + ((r && r.msg) || "恢复失败"), true); return; }
+          const r = await pywebview.api.backup_restore(id, null, "changed", mirror, group);
+          if (!r || !r.ok){
+            toast("✗ " + ((r && r.msg) || "还原失败"), true);
+            lock(false); setMeta(meta);
+            return;
+          }
           const cc = r.counts || {};
-          toast("补 " + (cc.restored || 0) + " · 挪走 " + (cc.trashed || 0) +
+          toast("补 " + (cc.restored || 0) + " · 删掉 " + (cc.deleted || 0) +
                 (cc.errors ? (" · 出错 " + cc.errors) : ""));
-          if (r.errors && r.errors.length) console.warn("恢复出错：", r.errors);
+          if (r.errors && r.errors.length) console.warn("还原出错：", r.errors);
           this.afterDiskChange(r.restored || []);
           BK.view = null;
-        }catch(e){ reportError("恢复失败", String((e && e.message) || e)); }
-        finally{ BK.busy = ""; }
+          closeModal();
+        }catch(e){
+          toast("还原失败：" + String((e && e.message) || e), true);
+          lock(false); setMeta(meta);
+        }
       };
-      const body = "<b>" + esc(plan.title || "") + "</b><br>" +
-        "缺的补上 <b>" + cre + "</b> · 不一样的回退 <b>" + over + "</b> · 已经一样 <b>" + same + "</b>" +
-        (err ? ("<br>⚠ <b>" + err + "</b> 块内容缺失") : "") +
-        (extra ? ("<br>快照里没有的（现在多出来的）<b>" + extra +
-                  "</b> 个：只写回就留着，一模一样就挪进回收站（不真删）") : "");
-      if (!extra){
-        askConfirm("恢复这个快照",
-          body + "<br>没有多出来的文件，两种做法是一样的。<br>开始？", run(false));
-      }else{
-        askConfirm2("恢复这个快照", body,
-          {label: "只写回", title: "只把快照里的写回来：现在多出来的一个不动",
-           cb: run(false)},
-          {label: "一模一样", title: "连多出来的 " + extra + " 个也挪进回收站（git reset --hard / clean），不真删",
-           cb: run(true)});
-      }
+
+      $("#bkr-x").onclick = () => closeModal();
+      $("#bkr-cancel").onclick = () => closeModal();
+      if ($("#bkr-go")) $("#bkr-go").onclick = () => run(false);
+      if ($("#bkr-keep")) $("#bkr-keep").onclick = () => run(false);
+      if ($("#bkr-drop")) $("#bkr-drop").onclick = () => run(true);
     },
 
     afterDiskChange(rels){
@@ -909,7 +988,7 @@ const MossFileSnap = {
           <span class="bk-time">{{ shortTime(it.created_text) }}</span>
           <div class="bk-card-act">
             <button class="iconbtn b-bkrestore" data-bk-act="restore" @click.stop="restore(it)"
-                    title="恢复：把快照里的写回来 —— 缺的补上、不一样的还原（原文件先留一份 .bak）；现在多出来的一个都不动"
+                    title="还原：把快照里的写回来 —— 缺的补上、不一样的还原；多出来的会先列给你，问要不要删"
                     v-html='ico("moss-history", "i")'></button>
             <button class="iconbtn b-bkexport" data-bk-act="export" @click.stop="exportDialog(it)"
                     title="导出到文件夹（另存一份；也可以直接把一个文件夹拖到边栏上）"
@@ -945,7 +1024,7 @@ const MossFileSnap = {
             <button v-if="e.snap && !e.dir" class="iconbtn b-bkview" title="看快照里这份的内容"
                     v-html='ico("eye", "i")' @click.stop="viewFile(e)"></button>
             <button v-if="e.snap && !e.dir" class="iconbtn b-bkone"
-                    title="只恢复这一个（只写回：覆盖前留 .bak）"
+                    title="只恢复这一个（用快照覆盖，多出来的不动）"
                     v-html='ico("undo-2", "i")' @click.stop="restoreOne(e.rel)"></button>
           </div>
           <div v-if="BK.checkRows" class="bk-checkbar">

@@ -143,10 +143,57 @@ def console_is_hidden():
         _hidden_memo.append(hidden)
     return _hidden_memo[0]
 
+LAUNCHERS = {"explorer.exe", "shellexperiencehost.exe",
+             "startmenuexperiencehost.exe", "searchhost.exe"}
+
+def launched_by_shell(max_depth=12):
+    """父链上第一个认得出的祖先是 Windows 外壳（桌面 / 任务栏 / 开始菜单）= 双击拉起来的。
+
+    中间夹着终端的不算 —— 那是终端里敲出来的，哪怕它也挂在 explorer 底下。
+    """
+    for name, _pid in parent_chain(max_depth)[1:]:
+        if name in SHELLS:
+            return False
+        if name in LAUNCHERS:
+            return True
+    return False
+
 def gui_mode():
+    """没有终端祖先 = 界面启动。
+
+    判据按可靠性排：父链上有终端 ⇒ 命令行；父链上出现 Windows 外壳 ⇒ 双击；
+    再不行就看控制台本身 —— 控制台里只有我们自己（没有 shell）就不是终端起的。
+    控制台窗口藏没藏不能当判据：窗口晚藏一秒，双击就会被当成命令行，
+    帮一屏字一闪而过、界面不出来。
+    """
     if parent_shell() is not None:
         return False
-    return (not has_console()) or console_is_hidden()
+    if launched_by_shell():
+        return True
+    if not has_console():
+        return True
+    if console_is_hidden():
+        return True
+    return console_is_only_ours()
+
+def hide_console():
+    """藏掉本进程的控制台窗口（双击启动时那扇黑框）。"""
+    if os.name != "nt":
+        return
+    try:
+        _k32.GetConsoleWindow.restype = ctypes.c_void_p
+        hwnd = _k32.GetConsoleWindow()
+        if hwnd:
+            _user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            _user32.ShowWindow(ctypes.c_void_p(hwnd), 0)
+    except Exception:
+        pass
+
+def launch_report():
+    """一行讲清楚这次启动被判定成什么、凭什么判的。"""
+    chain = " > ".join(name or "?" for name, _pid in parent_chain())
+    return ("gui_mode=%s 有控制台=%s 控制台藏起来=%s 父链=%s"
+            % (gui_mode(), has_console(), console_is_hidden(), chain))
 
 def console_clients():
     if os.name != "nt":
